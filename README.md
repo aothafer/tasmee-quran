@@ -1,0 +1,39 @@
+# سَمِّعني القرآن | Tasmee Quran
+
+A browser-based Arabic Quran memorization and revision app. It compares typed recitation with Quran text, highlights missing, extra, spelling, and tashkeel differences, supports voice dictation where available, and keeps a local review notebook.
+
+## Run locally
+
+Serve this folder over HTTP (rather than opening the HTML file directly):
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000 in Chrome or Edge. Voice input depends on browser support and microphone permission.
+
+## Files
+
+- `index.html` — app entry point and styles
+- `app.js` — application interface and behavior
+- `check.js` — text comparison and tashkeel checking
+- `buttons.js` — button behavior
+- `claude-shim.js` — browser compatibility and optional AI explanation integration
+- `quran-data.js` — Quran text data used by the app
+- `اقرأني.txt` — original usage notes
+
+## Privacy
+
+The app stores review notes and preferences in the browser's local storage. If you add a Gemini API key for AI explanations, it is stored in your browser and requests are sent from the browser to Google's API. Do not share your API key or commit it to this repository.
+
+## Quran text attribution
+
+The Quran text in `quran-data.js` includes the Tanzil Quran Text (Simple), version 1.0.2. Tanzil's stated terms require retaining its copyright notice, not changing the Quran text, and attributing Tanzil with a link to https://tanzil.net. Please review Tanzil's license and terms before redistributing modified data.
+
+## Deployment
+
+The project is static and can be hosted with GitHub Pages. In the repository settings, enable Pages for the `main` branch and the root folder.
+
+## Font note
+
+`index.html` references `hafs.woff2`. Add that font file beside `index.html` if you have the licensed font file; it was not included in the files uploaded here.
