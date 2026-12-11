@@ -18,7 +18,7 @@
   ];
   function paint(root) {
     root.querySelectorAll('button').forEach(b => {
-      if (b.closest('.keys') || b.closest('.pick') || b.closest('.site-menu-links') || b.classList.contains('resbtn')) return;
+      if (b.closest('.keys') || b.closest('.pick') || b.closest('.site-menu-links') || b.closest('.recite-panel') || b.classList.contains('resbtn')) return;
       const t = b.textContent.trim().replace(/^[^؀-ۿ→←+]+/, '');
       const hit = RULES.find(r => r[1].test(t));
       const role = hit ? hit[0] : '';

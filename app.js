@@ -8,7 +8,7 @@
     get() { try { return JSON.parse(localStorage.getItem('tasmee')) || {}; } catch (e) { return {}; } },
     set(v) { try { localStorage.setItem('tasmee', JSON.stringify(v)); } catch (e) {} }
   };
-  const h = (html) => { document.body.classList.remove('setup-screen'); app.innerHTML = '<section>' + html + '</section>'; };
+  const h = (html) => { document.body.classList.remove('setup-screen', 'recitation-screen'); app.innerHTML = '<section>' + html + '</section>'; };
   const $ = id => document.getElementById(id);
   const on = (id, fn) => { $(id).onclick = fn; };
   const suraAyat = s => Q.ayat.filter(a => a[0] === s);
@@ -435,7 +435,7 @@
       return `<li><b>سورة ${name(a[0])}، الآية ${ar(a[1])}</b><p class="mushaf sm">${html}</p>${extra ? extra(a[0] + ':' + a[1]) : ''}</li>`;
     }).join('');
   }
-  let nb = { id: null, refs: [], text: '' }, notePage = 0, nsq = { q: '', res: null, more: 30 };
+  let nb = { id: null, refs: [], text: '' }, noteReturn = null, notePage = 0, nsq = { q: '', res: null, more: 30 };
 
   /* اختيار ملاحظة (من المصحف): قايمة بسيطة بملاحظاتك + ملاحظة جديدة */
   function pickNote(ref, title, onPick) {
@@ -536,7 +536,7 @@
     drawChips();
     $('nCmp').onclick = () => noteSearch();
     on('nClear', () => { nb = { id: null, refs: [], text: '' }; notesView(); });
-    on('nBack', setup); on('nBook', notebook); on('nMush', () => mushafView());
+    on('nBack', () => { const back = noteReturn; noteReturn = null; if (back) back(); else setup(); }); on('nBook', notebook); on('nMush', () => mushafView());
     app.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => { mushafView({ ref: b.dataset.open }); }; });
     on('nSave', async () => {
       if (!nb.refs.length) { msg('اختار آية واحدة على الأقل. دوس «ابحث عن آية».'); return; }
@@ -724,8 +724,8 @@
     const doneSt = a => { if (!x.sts.has(a)) { x.sts.set(a, { tried: false, solved: false }); x.total++; } return x.sts.get(a); };
     x.sts = x.sts || new Map(); x.seen = x.seen || [];
     on('tafBtn', () => mountTafsir(s + ':' + $('tafSel').value, $('tafBox'), true));
-    if ($('prevP')) on('prevP', () => { x.pi--; askCount(); });
-    on('nextP', () => { if (x.pi + 1 < x.pages.length) { x.pi++; askCount(); } else summary(); });
+    if ($('prevP')) on('prevP', () => { x.pi--; const page = x.pages[x.pi]; x.list = suraAyat(x.s).filter(ayah => ayah[2] === page); x.ai = 0; pageWhole(); });
+    on('nextP', () => { if (x.pi + 1 < x.pages.length) { x.pi++; const page = x.pages[x.pi]; x.list = suraAyat(x.s).filter(ayah => ayah[2] === page); x.ai = 0; pageWhole(); } else summary(); });
     on('quit', () => summary());
     on('check', () => {
       if (!t.value.trim()) { $('out').textContent = 'اكتب الصفحة الأول.'; return; }
@@ -863,20 +863,48 @@
     x.sts = x.sts || new Map();
     if (!x.sts.has(a)) { x.sts.set(a, { tried: false, solved: false }); x.total++; }
     const st = x.sts.get(a), keep = keepText !== undefined ? keepText : over === undefined ? '' : ($('t') ? $('t').value : '');
-    h(`<p class="mute">سورة ${name(s)}، صفحة ${ar(page)}، آية ${ar(x.ai + 1)} من ${ar(x.list.length)} ${x.mixed ? 'في المراجعة' : 'في الصفحة'}</p>
-      <h2>${voice ? `سمّع الآية رقم ${ar(n)} بصوتك بالتشكيل` : `اكتب الآية رقم ${ar(n)} ${withT ? 'بالتشكيل' : 'من غير تشكيل'}`}</h2>
-      ${voice ? '<p class="mute">دوس «سمّع بصوتك» وانطق الآية بتشكيلها. الكلمات هتتصحّح، والتشكيل إنت اللي بتقيّمه بعد ما الآية تظهر، لأن تحويل الصوت لكتابة مش بيسمع الحركات.</p>' : withT ? '' : '<p class="mute">التشكيل مش هيتحاسب في الوضع ده.</p>'}
-      ${n === 1 && s !== 1 && s !== 9 ? '<p class="mute">من غير البسملة.</p>' : ''}
-      ${x.mixed ? '<div id="ctx"></div>' : ''}
-      <textarea id="t" aria-label="اكتب الآية" spellcheck="false" autocomplete="off" autocorrect="off"></textarea>
-      ${withT ? `<div class="keys">${KEYS.map((k, i) => `<button type="button" data-k="${i}" aria-label="${k[1]}">ـ${k[0]}<small>${k[1]}</small></button>`).join('')}</div>` : ''}
-      <div class="row"><button class="main big" id="check">صحّح</button></div>
-      <div class="row">${x.ai > 0 || x.pi > 0 ? '<button class="nav" id="prev">→ الآية اللي قبلها</button>' : ''}<button class="nav" id="next">${x.ai + 1 < x.list.length ? 'الآية اللي بعدها ←' : x.pi + 1 < x.pages.length ? 'الصفحة اللي بعدها ←' : 'خلّصت'}</button></div>
-      <div class="row"><button type="button" class="${voice ? 'main' : 'alt'}" id="mic" hidden>سمّع بصوتك</button>${voice ? '' : `<button class="alt" id="tog">${withT ? 'من غير تشكيل في الآية دي' : 'اختبر التشكيل في الآية دي'}</button>`}<button class="hint" id="show">مش فاكر، وريني</button><button type="button" class="alt" id="tafBtn">تفسير الآية دي</button></div>
-      <div id="tafBox"></div>
-      <div class="row sep"><button class="danger" id="quit">إنهاء</button></div>
-      <p class="mute" id="dn" role="status"></p><div id="out" style="margin-top:16px"></div>`);
+    h(`<header class="recite-meta" aria-label="معلومات التلاوة">
+        <p>سورة ${name(s)}</p><p>الصفحة رقم ${ar(page)}</p><p>عدد آيات السورة ${ar(suraAyat(s).length)}</p>
+        <h2>تلاوة الآية رقم ${ar(n)}</h2>
+      </header>
+      <div class="recite-grid">
+        <section class="recite-entry">
+          ${voice ? '<p class="recite-guidance">تُتلى الآية بصوتك، ثم راجعيها.</p>' : ''}
+          ${n === 1 && s !== 1 && s !== 9 ? '<p class="mute">من غير البسملة.</p>' : ''}
+          ${x.mixed ? '<div id="ctx"></div>' : ''}
+          <button type="button" class="recite-mic" id="mic" hidden>ابدئي التلاوة بصوتك</button>
+          <label class="recite-input-label" for="t">نص التلاوة</label>
+          <textarea id="t" aria-label="اكتبي الآية" spellcheck="false" autocomplete="off" autocorrect="off"></textarea>
+          ${withT ? `<div class="keys">${KEYS.map((k, i) => `<button type="button" data-k="${i}" aria-label="${k[1]}">ـ${k[0]}<small>${k[1]}</small></button>`).join('')}</div>` : ''}
+          <div class="row recite-review-row"><button class="main" id="check">مراجعة وردي</button></div>
+          <div class="row recite-navigation">${x.ai > 0 || x.pi > 0 ? '<button class="nav" id="prev">الآية السابقة</button>' : ''}<button class="nav" id="next">${x.ai + 1 < x.list.length ? 'الآية التالية' : x.pi + 1 < x.pages.length ? 'الصفحة التالية' : 'إنهاء الورد'}</button></div>
+          <p class="mute" id="dn" role="status"></p>
+        </section>
+        <aside class="recite-tools" aria-label="أدوات التلاوة">
+          <button type="button" class="alt" id="saveNote">إضافة الآية لدفتر ملاحظاتي</button>
+          <button type="button" class="alt" id="tAyah">اختبر ضبط الآية</button>
+          <button type="button" class="alt" id="tWord">اختبر ضبط كلمة</button>
+          <button type="button" class="hint" id="show">لا أتذكر، أظهر الآية</button>
+          <button type="button" class="alt" id="tafBtn">تفسير الآية</button>
+          <div id="tafBox"></div>
+          <div id="out" class="recite-results" aria-live="polite"></div>
+          <div class="row recite-end"><button type="button" class="danger" id="quit">إنهاء التلاوة</button></div>
+        </aside>
+      </div>
+      ${!withT ? '<p class="recite-footnote">لا يُحتسب الضبط في هذا الوضع.</p>' : ''}`);
+    document.body.classList.add('recitation-screen');
+    app.querySelector('section').classList.add('recite-panel');
     const t = $('t'); t.value = keep;
+    on('saveNote', () => { noteReturn = () => recite(withT, t.value); notesView({ id: null, refs: [`${s}:${n}`], text: '' }); });
+    on('tAyah', () => recite(true, ''));
+    on('tWord', () => {
+      t.value = '';
+      let words = simple.trim().split(/\s+/); if (n === 1 && s !== 1 && s !== 9) words = words.slice(4);
+      words = words.filter(w => /[ء-يٱ]/.test(w));
+      const uthWords = uthmani.split(/\s+/);
+      $('out').innerHTML = `<p class="mute">اختاري كلمة لاختبار ضبطها:</p><div class="recite-word-picker">${words.map((w, i) => `<button type="button" data-word="${i}">${esc(uthWords[um[i]] || w)}</button>`).join('')}</div>`;
+      $('out').querySelectorAll('[data-word]').forEach(b => { b.onclick = () => wordTest(+b.dataset.word, () => recite(withT, '')); });
+    });
     app.querySelectorAll('[data-k]').forEach(b => { b.onpointerdown = e => e.preventDefault(); b.onclick = () => { t.setRangeText(KEYS[b.dataset.k][0], t.selectionStart, t.selectionEnd, 'end'); t.focus(); }; });
     if (x.mixed) mountContext($('ctx'), a);
     /* الميكروفون يفضل شغال بين الآيات وبين وضعي التشكيل وعدمه، ويقفل في الشاشات التانية */
@@ -901,8 +929,7 @@
       parts = parts.filter(w => /[ء-يٱ]/.test(w));
       const shownText = withT ? uthmani : parts.map(plain).join(' '), shownUm = withT ? um : parts.map((_, i) => i);
       const disp = v => withT ? v : plain(v);
-      const wrongBox = '<div id="acts" class="row"><button type="button" class="alt" id="tAyah">اختبر التشكيل في الآية كلها</button><button type="button" class="alt" id="tWord">اختبر التشكيل في كلمة</button><button type="button" class="hint" id="rev">أظهر الآية بالتشكيل</button></div><div id="pick" class="pick" hidden></div><div id="reveal"></div>';
-      const acts = withT ? '' : wrongBox;
+      const acts = '';
       const evalHtml = !voice ? '' : `<div id="ev" class="eval"><h2>قيّم تشكيلك</h2><p class="mushaf">${uthmani}</p><p class="mute">دي الآية بتشكيلها. قارنها بنطقك.</p><div class="row"><button type="button" class="main" id="vOk">نطقتها صح</button><button type="button" class="hint" id="vBad">غلطت في كلمة</button></div><div id="vPick" class="pick" hidden></div><div id="vAct" class="row" hidden><button type="button" class="nav" id="vAdd">ضيف الكلمات المختارة للدفتر</button></div><p class="mute" id="vSay" role="status"></p></div>`;
       const okHtml = `<p class="verdict ok" style="padding:8px 12px;border-radius:8px">صح، بارك الله فيك.</p>${withT ? full : ''}${spellNote}${acts}${evalHtml}`;
       const detailHtml = `<p class="verdict">محتاج مراجعة: ${ar(bad.length)} ${bad.length > 1 && bad.length < 11 ? 'مواضع' : 'موضع'}</p>
@@ -956,16 +983,6 @@
             $('vPick').hidden = true; $('vAct').hidden = true;
           };
         }
-        if (!withT && $('acts')) {
-          const text = t.value, back = () => recite(false, text, true);
-          $('tAyah').onclick = () => recite(true, text);
-          $('rev').onclick = () => { $('reveal').innerHTML = full; $('rev').hidden = true; };
-          $('tWord').onclick = () => {
-            const box = $('pick'); box.hidden = !box.hidden;
-            box.innerHTML = parts.map((w, i) => `<button type="button" data-w="${i}">${esc(plain(w))}</button>`).join('');
-            box.querySelectorAll('button').forEach(b => { b.onclick = () => wordTest(+b.dataset.w, back); });
-          };
-        }
       };
       if (r.ok) paintFull(okHtml);
       else {
@@ -986,7 +1003,7 @@
       if (!st.solved) miss();
       if (!st.tried) forgot();
       if (++x.ai < x.list.length) recite();
-      else if (++x.pi < x.pages.length) askCount();
+      else if (++x.pi < x.pages.length) { const page = x.pages[x.pi]; x.list = suraAyat(x.s).filter(ayah => ayah[2] === page); x.ai = 0; if (x.whole) pageWhole(); else recite(); }
       else summary();
     });
     on('quit', () => { if (!st.tried) x.total--; else if (!st.solved) miss(); summary(); });
@@ -998,13 +1015,22 @@
     stopDict();
     const x = session, a = x.list[x.ai], [s, n, , uthmani, simple, , um] = a;
     const w = Tasmee.refWords(s, n, simple)[idx], shown = uthmani.split(/\s+/)[um[idx]] || w.raw;
-    h(`<p class="mute">سورة ${name(s)}، الآية ${ar(n)}</p>
-      <h2>اكتب الكلمة دي بالتشكيل</h2>
-      <p class="mushaf">${esc(plain(w.raw))}</p>
-      <input id="w" aria-label="الكلمة بالتشكيل" spellcheck="false" autocomplete="off" autocorrect="off" style="font:30px/2 var(--type);text-align:center">
-      <div class="keys">${KEYS.map((k, i) => `<button type="button" data-k="${i}" aria-label="${k[1]}">ـ${k[0]}<small>${k[1]}</small></button>`).join('')}</div>
-      <div class="row"><button class="main" id="wc">صحّح</button><button class="alt" id="wb">رجوع للآية</button></div>
-      <div id="wo" style="margin-top:16px"></div>`);
+    h(`<header class="recite-meta" aria-label="اختبار ضبط الكلمة">
+        <p>سورة ${name(s)}</p><p>الصفحة رقم ${ar(a[2])}</p><p>الآية رقم ${ar(n)}</p>
+        <h2>اختبار ضبط كلمة</h2>
+      </header>
+      <div class="recite-grid">
+        <section class="recite-entry">
+          <label class="recite-input-label" for="w">الكلمة المختارة</label>
+          <p class="mushaf">${esc(shown)}</p>
+          <input id="w" aria-label="اكتبي الكلمة بالتشكيل" spellcheck="false" autocomplete="off" autocorrect="off" style="font:30px/2 var(--type);text-align:center">
+          <div class="keys">${KEYS.map((k, i) => `<button type="button" data-k="${i}" aria-label="${k[1]}">ـ${k[0]}<small>${k[1]}</small></button>`).join('')}</div>
+          <div class="row recite-review-row"><button class="main" id="wc">مراجعة الكلمة</button><button class="alt" id="wb">عودة لاختيار كلمة</button></div>
+        </section>
+        <aside class="recite-tools"><p class="mute">ستظهر نتيجة اختبار الكلمة هنا.</p><div id="wo" class="recite-results" aria-live="polite"></div></aside>
+      </div>`);
+    document.body.classList.add('recitation-screen');
+    app.querySelector('section').classList.add('recite-panel', 'recite-word-panel');
     const inp = $('w'); inp.focus();
     app.querySelectorAll('[data-k]').forEach(b => {
       b.onpointerdown = e => e.preventDefault();
