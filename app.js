@@ -655,7 +655,7 @@
       const tashkeel = tashMode === '1', voice = false, whole = viewMode === '1';
       store.set({ ...store.get(), tash: tashkeel, voice, whole });
       session = { s, all: p, pages: p.slice(a, b + 1), pi: 0, first: 0, total: 0, review: [], forgot: [], tashkeel, voice, whole };
-      askCount();
+      if (whole) pageWhole(); else recite();
     });
   }
   function mountDictation(t, withT) {
