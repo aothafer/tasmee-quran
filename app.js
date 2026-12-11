@@ -8,7 +8,7 @@
     get() { try { return JSON.parse(localStorage.getItem('tasmee')) || {}; } catch (e) { return {}; } },
     set(v) { try { localStorage.setItem('tasmee', JSON.stringify(v)); } catch (e) {} }
   };
-  const h = (html) => { app.innerHTML = '<section>' + html + '</section>'; };
+  const h = (html) => { document.body.classList.remove('setup-screen'); app.innerHTML = '<section>' + html + '</section>'; };
   const $ = id => document.getElementById(id);
   const on = (id, fn) => { $(id).onclick = fn; };
   const suraAyat = s => Q.ayat.filter(a => a[0] === s);
@@ -606,46 +606,58 @@
   function setup() {
     document.body.classList.remove('welcome-active', 'welcome-pending', 'welcome-revealed');
     stopDict();
-    const saved = store.get();
-    h(`<h2>هتسمّع إيه النهارده؟</h2>
-      <label>السورة<select id="sura">${Q.names.map((n, i) => `<option value="${i + 1}">${ar(i + 1)}. ${n}</option>`).join('')}</select></label>
-      <p class="mute" id="info"></p>
-      <label>طريقة التسميع<select id="tash"><option value="1">بالتشكيل (الحروف والتشكيل)</option><option value="0">من غير تشكيل (الكلمات بس)</option><option value="2">بالتشكيل بصوتي (أنا اللي بقيّم التشكيل)</option></select></label>
-      <label>شكل التسميع<select id="view"><option value="0">آية آية</option><option value="1">الصفحة كلها مرة واحدة</option></select></label>
-      <label>المقدار<select id="mode"><option value="all">السورة كاملة</option><option value="one">صفحة واحدة</option><option value="range">من صفحة لصفحة</option></select></label>
-      <label id="fromBox">من صفحة<select id="from"></select></label>
-      <label id="toBox">لحد صفحة<select id="to"></select></label>
-      <div class="row"><button class="main" id="go">ابدأ التلاوة</button><button class="alt" id="book"></button><button class="alt" id="notes"></button><button class="alt" id="mush">المصحف الكريم</button><button class="alt" id="srch">البحث في القرآن</button></div>
-      ${saved.last ? `<p class="mute" style="margin-top:12px">${saved.last}</p>` : ''}`);
-    on('book', notebook); on('notes', notesView); on('mush', () => mushafView()); on('srch', () => searchView());
-    onBook = () => { if ($('book')) $('book').textContent = `دفتر أخطائي (${ar(book.size)})`; if ($('notes')) $('notes').textContent = `دفتر ملاحظاتي (${ar(notes.size)})`; };
-    onBook();
+    h(`<h2>ما ورد اليوم؟</h2>
+      <label>السورة<select id="sura"><option value="" selected disabled>اختر السورة</option>${Q.names.map((n, i) => `<option value="${i + 1}">${ar(i + 1)}. ${n}</option>`).join('')}</select></label>
+      <p class="mute" id="info" hidden></p>
+      <label>طريقة التلاوة<select id="tash"><option value="" selected disabled>اختر طريقة التلاوة</option><option value="1">بالضبط (الحروف وتشكيل الكلمات)</option><option value="0">من غير الضبط (الكلمات فقط)</option></select></label>
+      <label>شكل التلاوة<select id="view"><option value="" selected disabled>اختر مقدار التلاوة</option><option value="0">بمقدار آية</option><option value="1">بمقدار صفحة</option></select></label>
+      <label>الكم<select id="mode"><option value="" selected disabled>اختر كم التلاوة</option><option value="all">السورة كاملة</option><option value="one">صفحة واحدة</option><option value="range">من صفحة إلى صفحة</option></select></label>
+      <label id="fromBox" hidden>الصفحة<select id="from"><option value="">اختر الصفحة</option></select></label>
+      <label id="toBox" hidden>إلى صفحة<select id="to"><option value="">اختر صفحة النهاية</option></select></label>
+      <div class="row"><button class="main" id="go">ابدأ التلاوة</button></div>`);
+    $('app').querySelector('section').classList.add('setup-panel');
+    document.body.classList.add('setup-screen');
+    onBook = () => {};
     const sync = () => {
       const m = $('mode').value;
-      $('fromBox').hidden = m === 'all'; $('toBox').hidden = m !== 'range';
+      $('fromBox').hidden = m !== 'one' && m !== 'range';
+      $('toBox').hidden = m !== 'range';
       $('fromBox').firstChild.textContent = m === 'one' ? 'الصفحة' : 'من صفحة';
-      if (+$('to').value < +$('from').value) $('to').value = $('from').value;
+      if ($('from').value !== '' && $('to').value !== '' && +$('to').value < +$('from').value) $('to').value = '';
     };
     const fill = () => {
-      const p = pagesOf(+$('sura').value);
-      $('info').textContent = `عدد صفحاتها: ${ar(p.length)} (في المصحف من ${ar(p[0])} لـ ${ar(p[p.length - 1])})`;
+      const s = +$('sura').value;
+      if (!s) {
+        $('info').textContent = ''; $('info').hidden = true;
+        $('from').innerHTML = '<option value="">اختر الصفحة</option>';
+        $('to').innerHTML = '<option value="">اختر صفحة النهاية</option>';
+        sync(); return;
+      }
+      const p = pagesOf(s);
+      $('info').textContent = `عدد صفحاتها: ${ar(p.length)} (في المصحف من ${ar(p[0])} إلى ${ar(p[p.length - 1])})`;
+      $('info').hidden = false;
       const opts = p.map((n, i) => `<option value="${i}">الصفحة ${ar(i + 1)} من السورة (رقم ${ar(n)} في المصحف)</option>`).join('');
-      $('from').innerHTML = opts; $('to').innerHTML = opts; $('to').value = p.length - 1; sync();
+      $('from').innerHTML = '<option value="">اختر الصفحة</option>' + opts;
+      $('to').innerHTML = '<option value="">اختر صفحة النهاية</option>' + opts;
+      sync();
     };
-    $('sura').value = saved.sura || 1; $('tash').value = saved.voice ? '2' : saved.tash === false ? '0' : '1'; $('view').value = saved.whole ? '1' : '0'; fill();
     $('sura').onchange = fill; $('mode').onchange = sync; $('from').onchange = sync; $('to').onchange = sync;
     on('go', () => {
-      const s = +$('sura').value, p = pagesOf(s), m = $('mode').value;
-      const a = m === 'all' ? 0 : +$('from').value, b = m === 'all' ? p.length - 1 : m === 'one' ? a : +$('to').value;
+      const s = +$('sura').value, mode = $('mode').value, tashMode = $('tash').value, viewMode = $('view').value;
+      if (!s) { $('sura').focus(); return; }
+      if (!tashMode) { $('tash').focus(); return; }
+      if (!viewMode) { $('view').focus(); return; }
+      if (!mode) { $('mode').focus(); return; }
+      if ((mode === 'one' || mode === 'range') && $('from').value === '') { $('from').focus(); return; }
+      if (mode === 'range' && $('to').value === '') { $('to').focus(); return; }
+      const p = pagesOf(s), a = mode === 'all' ? 0 : +$('from').value, b = mode === 'all' ? p.length - 1 : mode === 'one' ? a : +$('to').value;
       store.set({ ...store.get(), sura: s });
-      const mode = $('tash').value, tashkeel = mode === '1', voice = mode === '2';
-      const whole = $('view').value === '1';
-      store.set({ ...store.get(), tash: tashkeel || voice, voice, whole });
+      const tashkeel = tashMode === '1', voice = false, whole = viewMode === '1';
+      store.set({ ...store.get(), tash: tashkeel, voice, whole });
       session = { s, all: p, pages: p.slice(a, b + 1), pi: 0, first: 0, total: 0, review: [], forgot: [], tashkeel, voice, whole };
       askCount();
     });
   }
-
   function mountDictation(t, withT) {
     dictReady.then(() => {
       const mic = $('mic');

@@ -120,7 +120,19 @@ body.site-menu-open{overflow:hidden}
   .site-menu-toggle{inset-block-start:12px;inset-inline-start:12px}
 }
 @media(prefers-reduced-motion:reduce){.welcome-verse-frame,.welcome-mark,.welcome-title,.welcome-title span,.welcome-caption,.welcome-start,.site-menu-toggle{animation:none!important}}
-</style>
+body.setup-screen{background:#fff;color:#173d2f}
+body.setup-screen main{min-height:100vh;min-height:100svh;max-width:720px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-block:28px}
+body.setup-screen main>h1,body.setup-screen main>footer{display:none}
+body.setup-screen #app{width:min(100%,480px);margin:auto}
+body.setup-screen .setup-panel{margin:0;padding:22px 24px;background:#fff;border:1px solid #0f6b53;border-radius:14px;box-shadow:0 8px 24px rgba(15,107,83,.07)}
+body.setup-screen .setup-panel h2{margin:0 0 18px;text-align:center;color:#0f6b53;font:700 22px/1.5 var(--type)}
+body.setup-screen .setup-panel label{max-width:360px;margin:0 auto 12px;text-align:center;color:#173d2f}
+body.setup-screen .setup-panel select{width:100%;margin:5px auto 0;text-align:center;color:#173d2f;background:#fff;border:1px solid #0f6b53;border-radius:9px;padding:9px 12px;font:15px/1.5 var(--ui)}
+body.setup-screen .setup-panel select:focus-visible{outline:3px solid #7bb99e;outline-offset:2px}
+body.setup-screen .setup-panel #info{text-align:center;margin:2px auto 14px}
+body.setup-screen .setup-panel .row{justify-content:center;margin-top:16px}
+body.setup-screen .setup-panel button#go{width:max-content;min-width:0;padding:9px 24px;border-radius:999px;font:600 15px/1.4 var(--ui)}
+@media(max-width:620px){body.setup-screen main{padding:18px 14px}body.setup-screen .setup-panel{padding:18px 16px}body.setup-screen .setup-panel h2{font-size:20px}}</style>
 <button type="button" id="siteMenuToggle" class="site-menu-toggle" aria-label="فتح القائمة" aria-expanded="false" aria-controls="siteMenu">
   <span></span><span></span><span></span>
 </button>
@@ -128,16 +140,15 @@ body.site-menu-open{overflow:hidden}
 <aside id="siteMenu" class="site-menu" aria-label="القائمة الرئيسية" hidden>
   <div class="site-menu-heading"><h2>القائمة</h2><button type="button" id="siteMenuClose" class="site-menu-close">إغلاق</button></div>
   <nav class="site-menu-links" aria-label="صفحات الموقع">
-    <button type="button" data-site-view="mistakes"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M8 8h9M8 12h9M8 16h6M3 6v13"/></svg><span>دفتر أخطائي</span></button>
-    <button type="button" data-site-view="notes"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 3.5h9l3 3V21H6zM15 3.5V7h3M9 11h6M9 15h6"/></svg><span>دفتر ملاحظاتي</span></button>
-    <button type="button" data-site-view="mushaf"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5.5c3-1.5 6-1 9 1v14c-3-2-6-2.5-9-1zM21 5.5c-3-1.5-6-1-9 1v14c3-2 6-2.5 9-1z"/></svg><span>المصحف الكريم</span></button>
-    <button type="button" data-site-view="search"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg><span>البحث في القرآن</span></button>
+    <button type="button" data-site-view="mistakes">دفتر أخطائي</button>
+    <button type="button" data-site-view="notes">دفتر ملاحظاتي</button>
+    <button type="button" data-site-view="mushaf">المصحف الكريم</button>
+    <button type="button" data-site-view="search">البحث في القرآن</button>
   </nav>
 </aside>
 <main dir="rtl" lang="ar">
   <h1>القرآن الكريم</h1>
   <div id="app" aria-live="polite"><section>بنحمّل المصحف…</section></div>
-  <footer>الرسم العثماني والخط: مجمع الملك فهد لطباعة المصحف الشريف. النص الإملائي المشكول: <a href="https://tanzil.net" target="_blank" rel="noopener">Tanzil.net</a> (رخصة CC BY 3.0)، دون تغيير في الملف. التصحيح آلي للمكتوب فقط، ولا يغني عن التلقي من شيخ متقن.</footer>
 </main>
 <script charset="utf-8" src="claude-shim.js"></script>
 <script charset="utf-8" src="quran-data.js"></script>

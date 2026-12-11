@@ -30,6 +30,8 @@ The app stores review notes and preferences in the browser's local storage. If y
 
 The Quran text in `quran-data.js` includes the Tanzil Quran Text (Simple), version 1.0.2. Tanzil's stated terms require retaining its copyright notice, not changing the Quran text, and attributing Tanzil with a link to https://tanzil.net. Please review Tanzil's license and terms before redistributing modified data.
 
+The Uthmani script and Hafs font are credited to the King Fahd Glorious Quran Printing Complex. Tanzil Quran Text (Simple), version 1.0.2, is used unchanged under CC BY 3.0; see [Tanzil](https://tanzil.net) for the source and license.
+
 ## Deployment
 
 The project is static and can be hosted with GitHub Pages. In the repository settings, enable Pages for the `main` branch and the root folder.
