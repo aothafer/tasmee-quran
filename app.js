@@ -281,7 +281,7 @@
     try { store.set({ ...store.get(), rpage: rd.page }); } catch (e) {}
     const onPage = Q.ayat.filter(a => a[2] === rd.page);
     const noted = new Set([...notes.values()].flatMap(v => v.refs));
-    h(`<p class="row"><button class="alt" id="rBack">→ رجوع</button><button class="alt" id="rSearch">ابحث في القرآن</button><button class="alt" id="rNotes">ملاحظاتي والمتشابهات</button></p>
+    h(`<p class="row"><button class="alt" id="rBack">→ رجوع</button><button class="alt" id="rSearch">البحث في القرآن</button><button class="alt" id="rNotes">دفتر ملاحظاتي</button></p>
       <h2>المصحف</h2>
       <div id="rBody"></div><div id="rPanel" class="sheet" hidden></div>`);
     const body = $('rBody');
@@ -507,7 +507,7 @@
     const shown = list.slice(notePage * PER, (notePage + 1) * PER);
     const num = new Map([...notes].sort((p, q) => (p[1].at || 0) - (q[1].at || 0)).map(([k], i) => [k, i + 1]));
     const pager = pages > 1 ? `<div class="row pager"><button class="nav" data-np="-1" ${notePage ? '' : 'disabled'}>→ السابقة</button><span class="mute">صفحة ${ar(notePage + 1)} من ${ar(pages)}</span><button class="nav" data-np="1" ${notePage < pages - 1 ? '' : 'disabled'}>التالية ←</button></div>` : '';
-    h(`<p class="row"><button class="alt" id="nBack">→ رجوع</button><button class="alt" id="nMush">المصحف</button><button class="alt" id="nBook">دفتر غلطاتي</button></p>
+    h(`<p class="row"><button class="alt" id="nBack">→ رجوع</button><button class="alt" id="nMush">المصحف الكريم</button><button class="alt" id="nBook">دفتر أخطائي</button></p>
       <h2>${nb.id ? 'تعديل الملاحظة' : 'ملاحظة جديدة'}</h2>
       <ul class="book" id="chips"></ul>
       <div class="row"><button type="button" class="nav" id="nCmp"></button></div>
@@ -559,7 +559,52 @@
     });
   }
 
+  function setupSiteMenu() {
+    const trigger = $('siteMenuToggle'), drawer = $('siteMenu'), backdrop = $('siteMenuBackdrop'), close = $('siteMenuClose');
+    const setOpen = open => {
+      drawer.hidden = !open; backdrop.hidden = !open;
+      trigger.setAttribute('aria-expanded', String(open));
+      document.body.classList.toggle('site-menu-open', open);
+      if (open) close.focus(); else trigger.focus();
+    };
+    trigger.onclick = () => setOpen(true);
+    close.onclick = () => setOpen(false);
+    backdrop.onclick = () => setOpen(false);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !drawer.hidden) setOpen(false); });
+    drawer.querySelectorAll('[data-site-view]').forEach(button => {
+      button.onclick = () => {
+        const view = button.dataset.siteView;
+        setOpen(false);
+        if (view === 'mistakes') notebook();
+        else if (view === 'notes') notesView();
+        else if (view === 'mushaf') mushafView();
+        else if (view === 'search') searchView();
+      };
+    });
+  }
+  function welcome() {
+    stopDict();
+    document.body.classList.add('welcome-active', 'welcome-pending');
+    app.innerHTML = `<section class="welcome-screen" aria-label="مقدمة الموقع">
+      <div class="welcome-copy">
+        <div class="welcome-verse-frame">
+          <p class="welcome-ayah" lang="ar">﴿وَلَقَدْ يَسَّرْنَا الْقُرْءَانَ لِلذِّكْرِ فَهَلْ مِن مُّدَّكِرٍ﴾</p>
+          <p class="welcome-reference">سورة القمر · الآية ١٧</p>
+        </div>
+        <span class="welcome-mark" aria-hidden="true">۞</span>
+        <h1 class="welcome-title"><span>القرآن الكريم</span></h1>
+
+      </div>
+      <button type="button" class="main big welcome-start" id="welcomeStart">ابدأ التلاوة</button>
+      <p class="welcome-caption">تلاوةٌ بتدبّر، ومراجعةٌ تُعين على تثبيت الحفظ.</p>
+
+    </section>`;
+    window.setTimeout(() => { document.body.classList.remove('welcome-pending'); document.body.classList.add('welcome-revealed'); }, 1000);
+    on('welcomeStart', setup);
+    onBook();
+  }
   function setup() {
+    document.body.classList.remove('welcome-active', 'welcome-pending', 'welcome-revealed');
     stopDict();
     const saved = store.get();
     h(`<h2>هتسمّع إيه النهارده؟</h2>
@@ -570,10 +615,10 @@
       <label>المقدار<select id="mode"><option value="all">السورة كاملة</option><option value="one">صفحة واحدة</option><option value="range">من صفحة لصفحة</option></select></label>
       <label id="fromBox">من صفحة<select id="from"></select></label>
       <label id="toBox">لحد صفحة<select id="to"></select></label>
-      <div class="row"><button class="main" id="go">ابدأ التسميع</button><button class="alt" id="book"></button><button class="alt" id="notes"></button><button class="alt" id="mush">المصحف</button><button class="alt" id="srch">ابحث في القرآن</button></div>
+      <div class="row"><button class="main" id="go">ابدأ التلاوة</button><button class="alt" id="book"></button><button class="alt" id="notes"></button><button class="alt" id="mush">المصحف الكريم</button><button class="alt" id="srch">البحث في القرآن</button></div>
       ${saved.last ? `<p class="mute" style="margin-top:12px">${saved.last}</p>` : ''}`);
     on('book', notebook); on('notes', notesView); on('mush', () => mushafView()); on('srch', () => searchView());
-    onBook = () => { if ($('book')) $('book').textContent = `دفتر غلطاتي (${ar(book.size)})`; if ($('notes')) $('notes').textContent = `ملاحظاتي والمتشابهات (${ar(notes.size)})`; };
+    onBook = () => { if ($('book')) $('book').textContent = `دفتر أخطائي (${ar(book.size)})`; if ($('notes')) $('notes').textContent = `دفتر ملاحظاتي (${ar(notes.size)})`; };
     onBook();
     const sync = () => {
       const m = $('mode').value;
@@ -971,11 +1016,12 @@
     h(`<h2>خلّصت. تقبّل الله منك.</h2>
       <p class="verdict">${ar(x.first)} من ${ar(x.total)} آية صح من أول محاولة.</p>
       ${all.length ? `<p class="mute">السورة بترتيبها. اللي عليه علامة حمرا غلطت فيه، واللي عليه علامة خضرا صح. تقدر تضيف أي آية للدفتر.</p><ul class="book">${all.map(a => { const bad = x.review.includes(a); return `<li class="${bad ? 'bad' : 'good'}" data-a="${a[0]}:${a[1]}"><span class="tag ${bad ? 'wrong' : 'ok'}">${bad ? 'غلطت فيها' : 'صح'}</span>سورة ${name(a[0])}، الآية ${ar(a[1])} (صفحة ${ar(a[2])})<p class="mushaf sm">${a[3]}</p><div class="slot"></div></li>`; }).join('')}</ul>` : ''}
-      <div class="row">${x.review.length ? '<button class="main" id="again">سمّع الآيات دي تاني</button>' : ''}<button class="alt" id="book">دفتر غلطاتي</button><button class="alt" id="home">اختيار جديد</button></div>`);
+      <div class="row">${x.review.length ? '<button class="main" id="again">سمّع الآيات دي تاني</button>' : ''}<button class="alt" id="book">دفتر أخطائي</button><button class="alt" id="home">اختيار جديد</button></div>`);
     on('book', notebook);
     app.querySelectorAll('li[data-a]').forEach(li => { const [s, n] = li.dataset.a.split(':').map(Number); addButton(li.querySelector('.slot'), { s, n, type: x.forgot.some(a => a[0] === s && a[1] === n) ? 'ayah' : 'review' }); });
     on('home', setup);
     if (x.review.length) on('again', () => reviewSession(x.review));
   }
-  setup();
+  setupSiteMenu();
+  welcome();
 })();
