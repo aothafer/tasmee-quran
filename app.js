@@ -19,7 +19,7 @@
   const dictReady = (async () => { try { if (window.claude) dict = await claude.use('dictation'); } catch (e) {} })();
   const plain = t => String(t).replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '').replace(/ٱ/g, 'ا');
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-  const LABEL = { wrong: 'كلمة غير صحيحة', missing: 'كلمة ناقصة', extra: 'كلمة زائدة', tashkeel: 'خطأ في الضبط', ayah: 'الآية كاملة غير صحيحة', review: 'أُضيفت إلى دفتر المراجعة', spelling: 'إملاء فقط' };
+  const LABEL = { wrong: 'كلمة غير صحيحة', missing: 'كلمة ناقصة', extra: 'كلمة زائدة', tashkeel: 'خطأ في الضبط', ayah: 'الآية كاملة غير صحيحة', selected: 'موضع محدد من الآية', review: 'أُضيفت إلى دفتر المراجعة', spelling: 'إملاء فقط' };
 
   /* دفتر الأخطاء: يُحفظ في حساب المستخدمة، ونسخة على الجهاز للاحتياط */
   const book = new Map();
@@ -109,11 +109,68 @@
     const v = { ...m, at: Date.now(), local: true };
     book.set(k, v); saveLocal(); await ready; await push(k, v); return true;
   }
+  async function saveNoteEntry(ref, text) {
+    if ([...notes.values()].some(v => v.text === text && v.refs && v.refs.length === 1 && v.refs[0] === ref)) return false;
+    const k = 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const v = { refs: [ref], text, at: Date.now(), upd: Date.now(), local: true };
+    notes.set(k, v); saveNotes(); await ready; await pushNote(k, v); return true;
+  }
   async function remove(k) {
     await ready;
     const v = book.get(k);
     if (col && v && !v.local) { try { await col.doc(k).delete(); } catch (e) { return false; } }
     book.delete(k); saveLocal(); return true;
+  }
+
+  function openAyahSelector(s, n) {
+    const ayah = Q.ayat.find(a => a[0] === s && a[1] === n);
+    const text = ayah[3].replace(/[\s\u00a0]*[٠-٩]+$/u, '').trim();
+    const words = text.split(/\s+/).filter(Boolean), selected = new Set();
+    document.querySelector('.ayah-select-overlay')?.remove();
+    const overlay = document.createElement('div'); overlay.className = 'ayah-select-overlay';
+    overlay.innerHTML = `<section class="ayah-select-dialog" role="dialog" aria-modal="true" aria-labelledby="ayahSelectTitle" tabindex="-1">
+      <div class="report-head"><div><h2 id="ayahSelectTitle">إضافة مواضع من الآية</h2><p class="mute">حدّد كلمة، أو كلمات متجاورة لتكوين عبارة.</p></div><button type="button" class="report-close" aria-label="إغلاق">×</button></div>
+      <label class="whole-ayah-choice"><input type="checkbox" id="wholeAyahChoice">إضافة الآية كاملة</label>
+      <div class="ayah-select-text mushaf" dir="rtl">${words.map((w,i) => `<button type="button" class="ayah-word-choice" data-word-index="${i}" aria-pressed="false">${w}</button>`).join(' ')}</div>
+      <div class="ayah-select-selected"><h3>المواضع المحددة وملاحظاتها</h3><div id="selectedGroups"></div></div>
+      <p class="mute ayah-select-status" id="ayahSelectStatus" role="status"></p>
+      <div class="row ayah-select-actions"><button type="button" class="alt" id="selectionToErrors">إضافة المحدد إلى دفتر أخطائي</button><button type="button" class="main" id="selectionToNotes">إضافة المحدد إلى دفتر ملاحظاتي</button></div>
+    </section>`;
+    document.body.append(overlay);
+    const dialog = overlay.querySelector('.ayah-select-dialog'), status = overlay.querySelector('#ayahSelectStatus');
+    const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+    overlay.querySelector('.report-close').onclick = close;
+    document.addEventListener('keydown', onKey); dialog.focus();
+    const wholeBox = overlay.querySelector('#wholeAyahChoice');
+    const groups = () => {
+      if (wholeBox.checked) return [{ text, indexes: [], whole: true }];
+      const ids = [...selected].sort((a,b) => a-b), out=[];
+      ids.forEach(i => { const last=out[out.length-1]; if (last && i === last.indexes[last.indexes.length-1]+1) { last.indexes.push(i); last.text += ' ' + words[i]; } else out.push({ text: words[i], indexes: [i], whole: false }); });
+      return out;
+    };
+    const drawGroups = () => {
+      overlay.querySelectorAll('.ayah-word-choice').forEach(b => { const on=selected.has(+b.dataset.wordIndex); b.classList.toggle('is-selected',on); b.setAttribute('aria-pressed',String(on)); b.disabled=wholeBox.checked; });
+      const gs=groups();
+      overlay.querySelector('#selectedGroups').innerHTML = gs.length ? gs.map((g,i) => `<label class="selected-group"><span>${esc(g.text)}</span><textarea data-group-note="${i}" maxlength="500" placeholder="اكتب ملاحظة على هذا الموضع (اختياري)" aria-label="ملاحظة الموضع المحدد"></textarea></label>`).join('') : '<p class="mute">حدّد موضعًا من الآية، أو اختر الآية كاملة.</p>';
+    };
+    wholeBox.onchange = drawGroups;
+    overlay.querySelectorAll('.ayah-word-choice').forEach(b => { b.onclick = () => { const i=+b.dataset.wordIndex; selected.has(i) ? selected.delete(i) : selected.add(i); drawGroups(); }; });
+    drawGroups();
+    overlay.querySelector('#selectionToErrors').onclick = async e => {
+      const gs=groups(); if (!gs.length) { status.textContent='حدّد كلمة أو أكثر، أو اختر الآية كاملة.'; return; }
+      e.currentTarget.disabled=true; let count=0;
+      for (const g of gs) { const added=await addEntry(g.whole ? {s,n,type:'ayah'} : {s,n,type:'selected',want:g.text,got:'',notes:['موضع محدد من الآية']}); if (added) count++; }
+      status.textContent=count ? `أُضيف ${ar(count)} موضع إلى دفتر أخطائي.` : 'المواضع محددة سابقًا في دفتر أخطائي.'; e.currentTarget.disabled=false;
+    };
+    overlay.querySelector('#selectionToNotes').onclick = async e => {
+      const gs=groups(); if (!gs.length) { status.textContent='حدّد كلمة أو أكثر، أو اختر الآية كاملة.'; return; }
+      e.currentTarget.disabled=true;
+      let saved=0;
+      for (let i=0;i<gs.length;i++) { const note=overlay.querySelector(`[data-group-note="${i}"]`)?.value.trim() || ''; if (await saveNoteEntry(`${s}:${n}`, `${gs[i].text}${note ? `\n${note}` : ''}`)) saved++; }
+      status.textContent=saved ? 'تمت إضافة المواضع المحددة إلى دفتر ملاحظاتي.' : 'هذه المواضع موجودة من قبل في دفتر ملاحظاتك.'; e.currentTarget.disabled=false;
+    };
   }
 
   /* يلوّن مواضع الخطأ من دون إحاطة الكلمات بأقواس */
@@ -143,8 +200,25 @@
     }).join('');
   }
 
+  function recordSessionResult(a, ok, items, spoken, causes) {
+    const x = session, previous = x.results.get(a) || { items: [], causes: [], spoken: '' };
+    const badItems = ok ? [] : items;
+    if (!ok && !x.errors.includes(a)) x.errors.push(a);
+    const merged = [...previous.items];
+    for (const item of badItems) {
+      const key = `${item.type}|${item.want || ''}|${item.got || ''}`;
+      if (!merged.some(old => `${old.type}|${old.want || ''}|${old.got || ''}` === key)) merged.push(item);
+    }
+    x.results.set(a, {
+      ok, hadError: previous.hadError || !ok,
+      items: merged,
+      spoken: !ok ? spoken : previous.spoken,
+      causes: [...new Set([...previous.causes, ...(!ok ? causes : [])])]
+    });
+  }
+
   function reviewSession(list) {
-    session = { s: list[0][0], all: [], list, pages: [0], pi: 0, ai: 0, first: 0, total: 0, review: [], forgot: [], results: new Map(), mixed: true, voice: !!store.get().voice, tashkeel: store.get().tash !== false && !store.get().voice };
+    session = { s: list[0][0], all: [], list, pages: [0], pi: 0, ai: 0, first: 0, total: 0, review: [], errors: [], forgot: [], results: new Map(), mixed: true, voice: !!store.get().voice, tashkeel: store.get().tash !== false && !store.get().voice };
     recite();
   }
 
@@ -158,7 +232,7 @@
       const whole = m.type === 'ayah' || m.type === 'review';
       const head = whole ? `<p class="mushaf">${ayahOf(m)[3]}</p><div>${LABEL[m.type]}</div>`
         : `<div class="word ${m.type === 'tashkeel' ? 'tashkeel' : 'wrong'}">${esc(m.type === 'extra' ? m.got : m.want)}</div>
-           <div>${m.type === 'missing' ? 'كلمة لم تُتَلَ' : m.type === 'extra' ? 'كلمة زائدة' : m.got ? `${LABEL[m.type]}، أدخلت <b>${esc(m.got)}</b>` : LABEL[m.type]}</div>
+           <div>${m.type === 'missing' ? 'كلمة لم تُتَلَ' : m.type === 'extra' ? 'كلمة زائدة' : m.type === 'selected' ? 'موضع من الآية اختير للحفظ' : m.got ? `${LABEL[m.type]}، أُدخلت <b>${esc(m.got)}</b>` : LABEL[m.type]}</div>
            ${(m.notes || []).map(n => `<div class="mute">${esc(n)}</div>`).join('')}`;
       return `<li data-key="${esc(k)}">${head}${where(m)}
         ${whole ? '' : `<details><summary>عرض الآية</summary><p class="mushaf">${ayahOf(m)[3]}</p></details>`}
@@ -656,7 +730,7 @@
       store.set({ ...store.get(), sura: s });
       const tashkeel = tashMode === '1', voice = false, whole = viewMode === '1';
       store.set({ ...store.get(), tash: tashkeel, voice, whole });
-      session = { s, all: p, pages: p.slice(a, b + 1), pi: 0, first: 0, total: 0, review: [], forgot: [], results: new Map(), tashkeel, voice, whole };
+      session = { s, all: p, pages: p.slice(a, b + 1), pi: 0, first: 0, total: 0, review: [], errors: [], forgot: [], results: new Map(), tashkeel, voice, whole };
       session.list = suraAyat(s).filter(ayah => ayah[2] === session.pages[0]);
       session.ai = 0;
       if (whole) pageWhole(); else recite();
@@ -675,7 +749,7 @@
       const WHY = { not_granted: ['لم يُسمح للصفحة باستخدام الميكروفون.', true], dismissed: ['أُغلق طلب الإذن. اضغط مرة أخرى واسمح باستخدام الميكروفون.', false], rate_limited: ['الخدمة مشغولة الآن. حاول بعد قليل.', false], upstream_error: ['حدثت مشكلة في الميكروفون أو في تحويل الصوت إلى نص. حاول مرة أخرى.', false], unavailable: ['التعرّف الصوتي غير متاح الآن. اكتب الآية يدويًا.', false], hidden: ['توقف التسجيل لأن الصفحة لم تعد ظاهرة.', false] };
       const offs = [
         dict.onPartial(e => { if (e.text) say('النص المفرّغ: ' + e.text); }),
-        dict.onFinal(e => { heard = true; t.value = t.value.trim() ? t.value + e.text : e.text.trimStart(); say('راجعي النص الذي فرّغه المتصفح وصحّحيه قبل المراجعة؛ قد يخطئ التعرّف الصوتي.'); }),
+        dict.onFinal(e => { heard = true; t.value = t.value.trim() ? t.value + e.text : e.text.trimStart(); say('راجع النص الذي فرّغه المتصفح وصحّحيه قبل المراجعة؛ قد يخطئ التعرّف الصوتي.'); }),
         dict.onState(e => {
           mic.textContent = e.state === 'idle' ? 'اتلُ بصوتك' : e.state === 'starting' ? 'جارٍ فتح الميكروفون…' : 'إيقاف التسجيل';
           if (e.state === 'starting') { heard = false; say('جارٍ فتح الميكروفون… لو ظهر سؤال إذن، وافق.'); }
@@ -766,16 +840,17 @@
         const g = segOf(its), st = x.sts.get(m.a);
         if (!bad.length) {
           okSet.add(k); st.solved = true; verdict();
-          li.className = 'good'; li.innerHTML = `<p class="verdict-success">أحسنت، بارك الله لك.</p><b>الآية ${ar(n)}</b><p class="mushaf sm">${g.seg}</p>`; return;
+          li.className = 'good'; li.innerHTML = `<p class="verdict-success">أحسنت، بارك الله عليك.</p><p class="mushaf sm">${g.seg}</p><div class="row verse-save-actions"><button type="button" class="alt" data-pick-error>إضافة إلى دفتر أخطائي</button><button type="button" class="alt" data-pick-note>إضافة إلى دفتر ملاحظاتي</button></div>`; li.querySelector('[data-pick-error]').onclick = () => openAyahSelector(s,n); li.querySelector('[data-pick-note]').onclick = () => openAyahSelector(s,n); return;
         }
         li.className = 'bad';
         li.innerHTML = `<span class="tag wrong">تحتاج إلى مراجعة</span><span class="mute">الآية رقم ${ar(n)} في الصفحة</span>
           ${none ? '<p class="mute">لم يُسجّل نصٌّ للآية.</p>' : `<p class="mute">ما تلوته:</p><p class="mushaf sm">${g.seg}</p><ul>${g.lines.map(l => `<li>${l}</li>`).join('')}</ul>`}
           <label>صحّح الآية هنا<textarea class="fix" style="min-height:84px;font-size:22px" spellcheck="false" autocomplete="off"></textarea></label>
           <div class="row"><button type="button" class="main" data-fx>صحّح هذه الآية</button><button type="button" class="hint" data-ans>أظهر الإجابة</button></div>
-          <p class="mute fxmsg" role="status"></p><div class="reveal"></div><div class="slot"></div>`;
+          <p class="mute fxmsg" role="status"></p><div class="reveal"></div><div class="row verse-save-actions"><button type="button" class="alt" data-pick-error>إضافة إلى دفتر أخطائي</button><button type="button" class="alt" data-pick-note>إضافة إلى دفتر ملاحظاتي</button></div>`;
         const ta = li.querySelector('.fix'); ta.value = g.typed.join(' ');
-        addButton(li.querySelector('.slot'), { s, n, type: none ? 'ayah' : 'review' });
+        li.querySelector('[data-pick-error]').onclick = () => openAyahSelector(s,n);
+        li.querySelector('[data-pick-note]').onclick = () => openAyahSelector(s,n);
         li.querySelector('[data-fx]').onclick = () => {
           if (!ta.value.trim()) { li.querySelector('.fxmsg').textContent = 'أدخل نص الآية أولًا.'; return; }
           const r2 = Tasmee.check(s, n, simple, alts, ta.value, uthm, umm, { noTashkeel: !withT });
@@ -785,8 +860,7 @@
           let parts = simple.trim().split(/\s+/); if (n === 1 && s !== 1 && s !== 9) parts = parts.slice(4);
           parts = parts.filter(w => /[ء-يٱ]/.test(w));
           const text = withT ? uthm : parts.map(plain).join(' '), mm = withT ? umm : parts.map((_, i) => i), disp = v => withT ? v : plain(v);
-          li.querySelector('.reveal').innerHTML = `<p class="mushaf">${marked(text, mm, its)}</p><ul>${bad.map(i => `<li>${LABEL[i.type]}: ${i.type === 'extra' ? `<b>${esc(i.got)}</b>` : i.type === 'missing' ? `<b>${esc(disp(i.want))}</b>` : `أُدخلت <b>${esc(i.got)}</b> بدلًا من <b>${esc(disp(i.want))}</b>`}${i.notes ? `<div class="mute">${i.notes.join('<br>')}</div>` : ''}<div class="slot"></div></li>`).join('')}</ul>`;
-          li.querySelectorAll('.reveal li .slot').forEach((slot, q) => { const i = bad[q]; if (i) addButton(slot, { s, n, type: i.type, want: i.want || '', got: i.got || '', notes: i.notes || [] }); });
+          li.querySelector('.reveal').innerHTML = `<p class="mushaf">${marked(text, mm, its)}</p><ul>${bad.map(i => `<li>${LABEL[i.type]}: ${i.type === 'extra' ? `<b>${esc(i.got)}</b>` : i.type === 'missing' ? `<b>${esc(disp(i.want))}</b>` : `أُدخلت <b>${esc(i.got)}</b> بدلًا من <b>${esc(disp(i.want))}</b>`}${i.notes ? `<div class="mute">${i.notes.join('<br>')}</div>` : ''}</li>`).join('')}</ul>`;
           e.target.hidden = true;
         };
       };
@@ -794,13 +868,13 @@
         const its = groups[k], st = doneSt(m.a), good = !its.some(isBad), none = !its.some(i => ['ok', 'tashkeel', 'spelling'].includes(i.type));
         if (good) { okSet.add(k); if (!st.tried) x.first++; st.solved = true; } else if (!x.review.includes(m.a)) x.review.push(m.a);
         if (good) x.review = x.review.filter(a => a !== m.a);
-        x.results.set(m.a, { ok: good, items: its.filter(isBad), spoken: its.map(i => i.got || '').filter(Boolean).join(' '), causes: segOf(its).lines });
+        recordSessionResult(m.a, good, its.filter(isBad), its.map(i => i.got || '').filter(Boolean).join(' '), segOf(its).lines);
         st.tried = true; if (!x.seen.includes(m.a)) x.seen.push(m.a);
         if (none && !x.forgot.includes(m.a)) x.forgot.push(m.a);
         return { k, its, good };
       });
       const goodNums = lis.filter(l => l.good).map(l => ar(meta[l.k].a[1]));
-      $('out').innerHTML = `<p class="verdict" id="sumV"></p>${okSet.size === list.length ? '<p class="verdict ok verdict-success">أحسنت، بارك الله لك.</p>' : `<p class="feedback-instructions">أعد تلاوة الآيات التي تحتاج إلى مراجعة، ثم اضغط «مراجعة التلاوة». وإن تعذّر عليك تذكّرها، فأظهر الإجابة الصحيحة.</p>`}<ul class="book" id="rows"></ul>${goodNums.length && goodNums.length < list.length ? `<p class="mute">الآيات المتقنة: ${goodNums.join('، ')}</p>` : ''}`;
+      $('out').innerHTML = `<p class="verdict" id="sumV"></p>${okSet.size === list.length ? '<p class="verdict ok verdict-success">أحسنت، بارك الله عليك.</p>' : `<p class="feedback-instructions">أعد تلاوة الآيات التي تحتاج إلى مراجعة، ثم اضغط «مراجعة التلاوة». وإن تعذّر عليك تذكّرها، فأظهر الإجابة الصحيحة.</p>`}<ul class="book" id="rows"></ul>${goodNums.length && goodNums.length < list.length ? `<p class="mute">الآيات المتقنة: ${goodNums.join('، ')}</p>` : ''}`;
       verdict();
       lis.filter(l => !l.good).forEach(l => { const li = document.createElement('li'); $('rows').append(li); draw(li, l.k, l.its); });
     });
@@ -901,14 +975,14 @@
     document.body.classList.add('recitation-screen');
     app.querySelector('section').classList.add('recite-panel');
     const t = $('t'); t.value = keep;
-    on('saveNote', () => { noteReturn = () => recite(withT, t.value); notesView({ id: null, refs: [`${s}:${n}`], text: '' }); });
+    on('saveNote', () => openAyahSelector(s, n));
     on('tAyah', () => recite(true, ''));
     on('tWord', () => {
       t.value = '';
       let words = simple.trim().split(/\s+/); if (n === 1 && s !== 1 && s !== 9) words = words.slice(4);
       words = words.filter(w => /[ء-يٱ]/.test(w));
       const uthWords = uthmani.split(/\s+/);
-      $('out').innerHTML = `<p class="mute">اختاري كلمة لاختبار ضبطها:</p><div class="recite-word-picker">${words.map((w, i) => `<button type="button" data-word="${i}">${esc(uthWords[um[i]] || w)}</button>`).join('')}</div>`;
+      $('out').innerHTML = `<p class="mute">اختر كلمة لاختبار ضبطها:</p><div class="recite-word-picker">${words.map((w, i) => `<button type="button" data-word="${i}">${esc(uthWords[um[i]] || w)}</button>`).join('')}</div>`;
       $('out').querySelectorAll('[data-word]').forEach(b => { b.onclick = () => wordTest(+b.dataset.word, () => recite(withT, '')); });
     });
     app.querySelectorAll('[data-k]').forEach(b => { b.onpointerdown = e => e.preventDefault(); b.onclick = () => { t.setRangeText(KEYS[b.dataset.k][0], t.selectionStart, t.selectionEnd, 'end'); t.focus(); }; });
@@ -918,13 +992,13 @@
     mountDictation(t, withT);
     const seen = () => { x.seen = x.seen || []; if (!x.seen.includes(a)) x.seen.push(a); };
     const forgot = () => { if (!x.forgot.includes(a)) x.forgot.push(a); };
-    const miss = () => { if (!x.review.includes(a)) x.review.push(a); };
+    const miss = () => { if (!x.review.includes(a)) x.review.push(a); x.errors = x.errors || []; if (!x.errors.includes(a)) x.errors.push(a); };
     const full = `<p class="mushaf">${uthmani}</p>`;
     on('check', () => {
       if (!t.value.trim()) { $('out').textContent = 'أدخل نص الآية أولًا.'; return; }
       const r = Tasmee.check(s, n, simple, alts, t.value, uthmani, um, { noTashkeel: !withT });
       if (r.ok) { if (!st.tried) { x.first++; } st.solved = true; x.review = x.review.filter(v => v !== a); } else miss();
-      x.results.set(a, { ok: r.ok, items: r.items.filter(i => i.type !== 'ok' && i.type !== 'spelling'), spoken: t.value.trim(), causes: r.items.filter(i => i.type !== 'ok' && i.type !== 'spelling').map(i => ({ missing: 'كلمة ناقصة', extra: 'كلمة زائدة', wrong: 'كلمة غير صحيحة', tashkeel: 'خطأ في الضبط' }[i.type] || 'موضع يحتاج إلى مراجعة')) });
+      recordSessionResult(a, r.ok, r.items.filter(i => i.type !== 'ok' && i.type !== 'spelling'), t.value.trim(), r.items.filter(i => i.type !== 'ok' && i.type !== 'spelling').map(i => ({ missing: 'كلمة ناقصة', extra: 'كلمة زائدة', wrong: 'كلمة غير صحيحة', tashkeel: 'خطأ في الضبط' }[i.type] || 'موضع يحتاج إلى مراجعة')));
       st.tried = true; seen();
       const bad = r.items.filter(i => i.type !== 'ok' && i.type !== 'spelling');
       const spell = r.items.filter(i => i.type === 'spelling');
@@ -933,7 +1007,8 @@
       if (none) forgot();
       const acts = '';
       const evalHtml = !voice ? '' : `<div id="ev" class="eval"><h2>قيّم تشكيلك</h2><p class="mushaf">${uthmani}</p><p class="mute">هذه الآية مضبوطة؛ قارِنها بما تلوته.</p><div class="row"><button type="button" class="main" id="vOk">نطقتها على الوجه الصحيح</button><button type="button" class="hint" id="vBad">أخطأت في كلمة</button></div><div id="vPick" class="pick" hidden></div><div id="vAct" class="row" hidden><button type="button" class="nav" id="vAdd">أضف الكلمات المحددة إلى الدفتر</button></div><p class="mute" id="vSay" role="status"></p></div>`;
-      const okHtml = `<p class="verdict ok verdict-success">أحسنت، بارك الله لك.</p>${withT ? full : ''}${spellNote}${acts}${evalHtml}`;
+      const saveActions = '<div class="row verse-save-actions"><button type="button" class="alt" id="saveVerseError">إضافة إلى دفتر أخطائي</button><button type="button" class="alt" id="saveVerseNote">إضافة إلى دفتر ملاحظاتي</button></div>';
+      const okHtml = `<p class="verdict ok verdict-success">أحسنت، بارك الله عليك.</p>${withT ? full : ''}${saveActions}${spellNote}${acts}${evalHtml}`;
       const hasMissing = r.items.some(i => i.type === 'missing');
       const hasRedErrors = r.items.some(i => i.type === 'wrong' || i.type === 'extra');
       const feedbackMarkup = (() => {
@@ -968,12 +1043,12 @@
         return `<p class="feedback-summary">${summary}</p>
           <div class="feedback-line"><p class="feedback-label">النص المنطوق</p><p class="mushaf">${spoken.join(' ')}</p></div>
           ${hasMissing ? `<div class="feedback-line"><p class="feedback-label">الكلمات الصحيحة في مواضعها</p><p class="mushaf">${aligned.join(' ')}</p><p class="mute feedback-hint">النقاط تشير إلى مواضع تحتاج إلى إكمال أو تصحيح.</p></div>` : ''}
-          ${details.length ? `<p class="feedback-details">${ar(details.length)} ${details.length === 1 ? 'موضع يحتاج إلى مراجعة.' : 'مواضع تحتاج إلى مراجعة.'} استخدمي زر «تحقّق من أخطائي» لعرضها واختيار ما يُضاف إلى الدفتر.</p>` : ''}`;
+          ${details.length ? `<p class="feedback-details">${ar(details.length)} ${details.length === 1 ? 'موضع يحتاج إلى مراجعة.' : 'مواضع تحتاج إلى مراجعة.'} استخدم زر «تحقّق من أخطائي» لعرضها واختيار ما يُضاف إلى الدفتر.</p>` : ''}`;
       })();
       const mistakesAction = bad.length ? '<div class="row feedback-actions"><button type="button" class="alt" id="mistakeCheck">تحقّق من أخطائي</button></div>' : '';
-      const detailHtml = `<p class="verdict feedback-title">تحقّق من هذه المواضع</p>${feedbackMarkup}${mistakesAction}
+      const detailHtml = `<p class="verdict feedback-title">تحقّق من هذه المواضع</p>${feedbackMarkup}${mistakesAction}${saveActions}
         <div class="feedback-answer"><p class="feedback-label">الإجابة الصحيحة</p><p class="mushaf">${plain(uthmani)}</p></div>${spellNote}${acts}${evalHtml}`;
-      const hintHtml = `<p class="verdict feedback-title">تحقّق من هذه المواضع</p>${feedbackMarkup}${mistakesAction}
+      const hintHtml = `<p class="verdict feedback-title">تحقّق من هذه المواضع</p>${feedbackMarkup}${mistakesAction}${saveActions}
         <p class="feedback-instructions">أعد تلاوة الآية، ثم اضغط «مراجعة التلاوة». وإن تعذّر عليك تذكّرها، فأظهر الإجابة الصحيحة.</p>
         <div class="row"><button type="button" class="hint" id="ans">أظهر الإجابة الصحيحة</button></div>${spellNote}${acts}${evalHtml}`;
       const openMistakeDialog = () => {
@@ -1022,9 +1097,8 @@
       };
       const paintFull = html => {
         $('out').innerHTML = html;
-        const extraSlot = document.createElement('div');
-        extraSlot.className = 'slot'; $('out').append(extraSlot);
-        addButton(extraSlot, { s, n, type: 'review' });
+        if ($('saveVerseError')) $('saveVerseError').onclick = () => openAyahSelector(s, n);
+        if ($('saveVerseNote')) $('saveVerseNote').onclick = () => openAyahSelector(s, n);
         if ($('mistakeCheck')) $('mistakeCheck').onclick = openMistakeDialog;
         if ($('ev')) {
           const words = uthmani.split(/\s+/).filter(w => /[ء-يٱ]/.test(w)), chosen = new Set();
@@ -1058,7 +1132,7 @@
       recite();
     });
     on('tafBtn', () => mountTafsir(s + ':' + n, $('tafBox'), true));
-    on('show', () => { st.tried = true; seen(); miss(); forgot(); $('out').innerHTML = `<p class="mushaf">${plain(uthmani)}</p><div class="slot"></div>`; addButton($('out').querySelector('.slot'), { s, n, type: 'ayah' }); mountTafsir(s + ':' + n, $('tafBox'), true); });
+    on('show', () => { st.tried = true; seen(); miss(); forgot(); $('out').innerHTML = `<p class="mushaf">${plain(uthmani)}</p><div class="row verse-save-actions"><button type="button" class="alt" id="showSaveError">إضافة إلى دفتر أخطائي</button><button type="button" class="alt" id="showSaveNote">إضافة إلى دفتر ملاحظاتي</button></div>`; $('showSaveError').onclick = () => openAyahSelector(s,n); $('showSaveNote').onclick = () => openAyahSelector(s,n); mountTafsir(s + ':' + n, $('tafBox'), true); });
     on('next', () => {
       if (!st.solved) miss();
       if (!st.tried) forgot();
@@ -1083,7 +1157,7 @@
         <section class="recite-entry">
           <label class="recite-input-label" for="w">الكلمة المختارة</label>
           <p class="mushaf">${esc(plain(shown))}</p>
-          <input id="w" aria-label="اكتبي الكلمة بالضبط" spellcheck="false" autocomplete="off" autocorrect="off" style="font:30px/2 var(--type);text-align:center">
+          <input id="w" aria-label="اكتب الكلمة بالضبط" spellcheck="false" autocomplete="off" autocorrect="off" style="font:30px/2 var(--type);text-align:center">
           <div class="keys">${KEYS.map((k, i) => `<button type="button" data-k="${i}" aria-label="${k[1]}">ـ${k[0]}<small>${k[1]}</small></button>`).join('')}</div>
           <div class="row recite-review-row"><button class="main" id="wc">مراجعة الكلمة</button><button class="alt" id="wb">عودة لاختيار كلمة</button></div>
         </section>
@@ -1100,7 +1174,7 @@
     on('wc', () => {
       if (!inp.value.trim()) { $('wo').textContent = 'أدخل الكلمة أولًا.'; return; }
       const r = Tasmee.checkWord(s, n, simple, idx, inp.value);
-      const verdict = r.status === 'ok' ? '<p class="verdict-success">أحسنت، بارك الله لك.</p>'
+      const verdict = r.status === 'ok' ? '<p class="verdict-success">أحسنت، بارك الله عليك.</p>'
         : r.status === 'wrong' ? '<p class="verdict">الحروف غير صحيحة.</p>' : '<p class="verdict">يوجد خطأ في الضبط.</p>';
       $('wo').innerHTML = `${verdict}<p class="mushaf">${shown}</p>${(r.notes || []).length ? `<ul>${r.notes.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}<div class="slot"></div>`;
       if (r.status !== 'ok') addButton($('wo').querySelector('.slot'), { s, n, type: r.status === 'wrong' ? 'wrong' : 'tashkeel', want: w.raw, got: inp.value.trim(), notes: r.notes || [] });
@@ -1110,36 +1184,57 @@
   function summary() {
     stopDict();
     const x = session;
-    const all = [...new Set([...(x.seen || []), ...x.review])].sort((p, q) => Q.ayat.indexOf(p) - Q.ayat.indexOf(q));
-    const wrong = all.filter(a => x.review.includes(a));
-    const right = all.filter(a => !x.review.includes(a));
+    x.errors = x.errors || [];
+    const all = [...new Set([...(x.seen || []), ...x.review, ...x.errors])].sort((p, q) => Q.ayat.indexOf(p) - Q.ayat.indexOf(q));
+    const wrong = all.filter(a => x.errors.includes(a));
+    const right = all.filter(a => !x.errors.includes(a));
+    const pages = [...new Set(all.map(a => a[2]))].sort((a,b) => a-b);
+    let pageIndex = 0;
     const text = `آخر جلسة: سورة ${name(x.s)}، أُتقنت ${ar(x.first)} آية من أصل ${ar(x.total)} من المحاولة الأولى.`;
     if (x.total && !x.mixed) store.set({ ...store.get(), last: text });
     h(`<h2>انتهت الجلسة</h2>
       <p class="summary-blessing">تقبّل الله تلاوتك.</p>
       <p class="verdict">أُتقنت ${ar(x.first)} آية من أصل ${ar(x.total)} من المحاولة الأولى.</p>
-      ${all.length ? `<div class="summary-mushaf mushaf">${all.map(a => `<button type="button" class="summary-verse ${x.review.includes(a) ? 'bad' : 'good'}" data-open-verse="${a[0]}:${a[1]}" aria-label="سورة ${esc(name(a[0]))}، الآية ${ar(a[1])}">${a[3]} ﴿${ar(a[1])}﴾</button>`).join(' ')}</div>` : '<p class="mute">لم تُسجّل تلاوة آيات في هذه الجلسة.</p>'}
+      ${all.length ? '<div id="summaryPage" class="summary-page"></div><div class="summary-page-controls"><button type="button" class="nav" id="summaryPrev" aria-label="الصفحة السابقة">←</button><span id="summaryPageLabel" class="mute"></span><button type="button" class="nav" id="summaryNext" aria-label="الصفحة التالية">→</button></div>' : '<p class="mute">لم تُسجّل تلاوة آيات في هذه الجلسة.</p>'}
       <div class="summary-actions"><button class="main" id="sessionReport">ملخص لوردي</button><button class="alt" id="summaryMistakes">دفتر أخطائي</button><button class="alt" id="summaryNotes">دفتر ملاحظاتي</button><button class="alt" id="home">اختبار جديد</button></div>`);
     document.body.classList.add('session-summary');
+    const pageAyat = () => all.filter(a => a[2] === pages[pageIndex]);
+    const renderPage = () => {
+      const list = pageAyat();
+      const firstAyah = list[0], raw = list.map(a => {
+        const verse = a[3].replace(/[\s\u00a0]*[٠-٩]+$/u, '').trim();
+        const isWrong = x.errors.includes(a);
+        return `<span class="summary-ayah ${isWrong ? 'summary-ayah-wrong' : 'summary-ayah-correct'}">${verse}<span class="summary-ayah-mark"> ۞${ar(a[1])} </span></span>`;
+      }).join(' ');
+      const juz = firstAyah ? firstAyah[7] : 1;
+      $('summaryPage').classList.toggle('summary-page-opening', firstAyah && firstAyah[0] === 1);
+      $('summaryPage').innerHTML = `<header class="mushaf-page-head"><span>سورة ${esc(name(firstAyah[0]))}</span><span>الجزء ${ar(juz)}</span></header><div class="mushaf-page-body" dir="rtl">${raw}</div><footer class="mushaf-page-foot">${ar(pages[pageIndex])}</footer>`;
+      $('summaryPageLabel').textContent = `الصفحة ${ar(pageIndex + 1)} من ${ar(pages.length)}`;
+      $('summaryPrev').disabled = pageIndex === 0; $('summaryNext').disabled = pageIndex >= pages.length - 1;
+    };
+    if (all.length) {
+      renderPage();
+      on('summaryPrev', () => { if (pageIndex) { pageIndex--; renderPage(); } });
+      on('summaryNext', () => { if (pageIndex < pages.length - 1) { pageIndex++; renderPage(); } });
+    }
     on('summaryMistakes', notebook);
     on('summaryNotes', () => notesView({ id: null, refs: [], text: '' }));
     on('home', setup);
-    app.querySelectorAll('[data-open-verse]').forEach(b => { b.onclick = () => { $('sessionReport').click(); const d = document.querySelector(`.report-verse[data-ref="${b.dataset.openVerse}"]`); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); } }; });
     on('sessionReport', () => {
       document.querySelector('.session-report-overlay')?.remove();
       const causeText = a => {
         const r = x.results && x.results.get(a);
         if (!r || !r.causes || !r.causes.length) return 'لم تُسجّل تفاصيل الخطأ.';
         const labels = { missing: 'كلمات ناقصة', extra: 'كلمات زائدة', wrong: 'كلمات غير صحيحة', tashkeel: 'أخطاء في الضبط' };
-        const found = [...new Set(r.items.map(i => labels[i.type]).filter(Boolean))];
+        const found = [...new Set(r.items.map(i => { const label=labels[i.type]; if (!label) return ''; const pos=i.at && i.at.length ? ` (الموضع ${ar(i.at[0]+1)})` : ''; return label + pos; }).filter(Boolean))];
         return found.length ? found.join('، ') : [...new Set(r.causes.map(c => typeof c === 'string' ? c : labels[c.type] || 'موضع يحتاج إلى مراجعة'))].join('، ');
       };
       const item = a => {
-        const bad = x.review.includes(a);
-        return `<details class="report-verse ${bad ? 'bad' : 'good'}" data-ref="${a[0]}:${a[1]}"><summary><span>سورة ${esc(name(a[0]))}، الآية ${ar(a[1])} (الصفحة ${ar(a[2])})</span><span class="report-caret" aria-hidden="true">⌄</span></summary><p class="mushaf sm">${a[3]}</p>${bad ? `<p class="report-cause">${esc(causeText(a))}</p>` : '<p class="report-cause">أُتقنت في هذه الجلسة.</p>'}<label class="report-select"><input type="checkbox" data-report-ref="${a[0]}:${a[1]}">تحديد هذه الآية للإضافة</label><div class="row report-verse-actions"><button type="button" class="alt" data-add-error="${a[0]}:${a[1]}">إضافة إلى دفتر أخطائي</button><button type="button" class="alt" data-add-note="${a[0]}:${a[1]}">إضافة إلى دفتر ملاحظاتي</button></div></details>`;
+        const bad = x.errors.includes(a), verse = a[3].replace(/[\s\u00a0]*[٠-٩]+$/u, '').trim();
+        return `<article class="report-verse ${bad ? 'bad' : 'good'}" data-ref="${a[0]}:${a[1]}"><p class="report-verse-text mushaf">${verse}<span class="summary-ayah-mark"> ۞${ar(a[1])}</span></p><p class="report-cause">${bad ? esc(causeText(a)) : 'أُتقنت في هذه الجلسة.'}</p><div class="report-select-options"><label><input type="checkbox" data-report-error="${a[0]}:${a[1]}">دفتر أخطائي</label><label><input type="checkbox" data-report-note="${a[0]}:${a[1]}">دفتر ملاحظاتي</label></div></article>`;
       };
       const overlay = document.createElement('div'); overlay.className = 'session-report-overlay';
-      overlay.innerHTML = `<section class="session-report" role="dialog" aria-modal="true" aria-labelledby="reportTitle" tabindex="-1"><div class="report-head"><div><h2 id="reportTitle">ملخص الورد</h2><p class="mute">سورة ${esc(name(x.s))} · ${ar(all.length)} آية</p></div><button type="button" class="report-close" aria-label="إغلاق">×</button></div><div class="report-columns"><div class="report-column"><h3>الآيات المتقنة (${ar(right.length)})</h3>${right.length ? right.map(item).join('') : '<p class="mute">لا توجد آيات متقنة مسجلة بعد.</p>'}</div><div class="report-column"><h3>الآيات التي تحتاج إلى مراجعة (${ar(wrong.length)})</h3>${wrong.length ? wrong.map(item).join('') : '<p class="mute">لا توجد أخطاء مسجلة.</p>'}</div></div><div class="report-footer"><p id="reportStatus" class="mute" role="status"></p><button type="button" class="main" id="reportAddErrors">إضافة الآيات المحددة إلى دفتر أخطائي</button><button type="button" class="alt" id="reportAddNotes">إضافة الآيات المحددة إلى دفتر ملاحظاتي</button></div></section>`;
+      overlay.innerHTML = `<section class="session-report" role="dialog" aria-modal="true" aria-labelledby="reportTitle" tabindex="-1"><div class="report-head"><div><h2 id="reportTitle">ملخص الورد</h2><p class="mute">سورة ${esc(name(x.s))} · ${ar(all.length)} آية</p></div><button type="button" class="report-close" aria-label="إغلاق">×</button></div><div class="report-columns"><div class="report-column"><h3>الآيات المتقنة (${ar(right.length)})</h3>${right.length ? right.map(item).join('') : '<p class="mute">لا توجد آيات متقنة مسجلة بعد.</p>'}</div><div class="report-column"><h3>الآيات التي أخطأت فيها (${ar(wrong.length)})</h3>${wrong.length ? wrong.map(item).join('') : '<p class="mute">لا توجد أخطاء مسجلة.</p>'}</div></div><div class="report-footer"><p id="reportStatus" class="mute" role="status"></p><button type="button" class="main" id="reportAddErrors">إضافة المحدد إلى دفتر أخطائي</button><button type="button" class="alt" id="reportAddNotes">إضافة المحدد إلى دفتر ملاحظاتي</button></div></section>`;
       document.body.append(overlay);
       const dialog = overlay.querySelector('.session-report');
       const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); $('sessionReport')?.focus(); };
@@ -1147,22 +1242,19 @@
       overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
       overlay.querySelector('.report-close').onclick = close;
       document.addEventListener('keydown', onKey); dialog.focus();
-      overlay.querySelectorAll('.report-verse summary').forEach(summaryEl => { summaryEl.setAttribute('role', 'button'); });
-      overlay.querySelectorAll('[data-add-error]').forEach(btn => { btn.onclick = async () => { const [s,n] = btn.dataset.addError.split(':').map(Number); const added = await addEntry({ s, n, type: 'ayah' }); btn.textContent = added ? 'تمت الإضافة إلى دفتر أخطائي' : 'مضافة سابقًا إلى دفتر أخطائي'; btn.disabled = true; }; });
-      overlay.querySelectorAll('[data-add-note]').forEach(btn => { btn.onclick = () => { const ref = btn.dataset.addNote; close(); notesView({ id: null, refs: [ref], text: '' }); }; });
-      const selected = () => [...overlay.querySelectorAll('input[data-report-ref]:checked')].map(c => c.dataset.reportRef);
       overlay.querySelector('#reportAddErrors').onclick = async () => {
-        const refs = selected().filter(ref => wrong.some(a => `${a[0]}:${a[1]}` === ref));
+        const refs = [...overlay.querySelectorAll('input[data-report-error]:checked')].map(c => c.dataset.reportError);
         const status = overlay.querySelector('#reportStatus');
-        if (!refs.length) { status.textContent = 'حدّد آية واحدة على الأقل من قسم الآيات التي تحتاج إلى مراجعة.'; return; }
-        let count = 0;
-        for (const ref of refs) { const [s,n] = ref.split(':').map(Number); if (await addEntry({ s, n, type: 'ayah' })) count++; }
+        if (!refs.length) { status.textContent = 'حدّد آية واحدة على الأقل من القسم المناسب.'; return; }
+        let count=0;
+        for (const ref of refs) { const [s,n] = ref.split(':').map(Number); if (await addEntry({s,n,type:'ayah'})) count++; }
         status.textContent = count ? `أُضيفت ${ar(count)} آية إلى دفتر أخطائي.` : 'الآيات المحددة مضافة سابقًا.';
       };
-      overlay.querySelector('#reportAddNotes').onclick = () => {
-        const refs = selected();
-        if (!refs.length) { overlay.querySelector('#reportStatus').textContent = 'حدّد آية واحدة على الأقل.'; return; }
-        close(); notesView({ id: null, refs: [...new Set(refs)], text: '' });
+      overlay.querySelector('#reportAddNotes').onclick = async () => {
+        const refs = [...new Set([...overlay.querySelectorAll('input[data-report-note]:checked')].map(c => c.dataset.reportNote))];
+        const status = overlay.querySelector('#reportStatus');
+        if (!refs.length) { status.textContent = 'حدّد آية واحدة على الأقل.'; return; }
+        close(); notesView({ id: null, refs, text: '' });
       };
     });
   }
