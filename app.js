@@ -8,11 +8,12 @@
     get() { try { return JSON.parse(localStorage.getItem('tasmee')) || {}; } catch (e) { return {}; } },
     set(v) { try { localStorage.setItem('tasmee', JSON.stringify(v)); } catch (e) {} }
   };
-  const h = (html) => { document.body.classList.remove('setup-screen', 'recitation-screen', 'session-summary'); app.innerHTML = '<section>' + html + '</section>'; };
+  const h = (html) => { document.querySelector('[data-global-ayah-modal]')?.remove(); document.body.classList.remove('setup-screen', 'recitation-screen', 'session-summary', 'notebook-screen', 'quran-screen'); app.innerHTML = '<section>' + html + '</section>'; };
   const $ = id => document.getElementById(id);
   const on = (id, fn) => { $(id).onclick = fn; };
   const suraAyat = s => Q.ayat.filter(a => a[0] === s);
   const pagesOf = s => [...new Set(suraAyat(s).map(a => a[2]))];
+  const sessionPageAyat = (x, page) => (x.ayahRange || suraAyat(x.s)).filter(a => a[2] === page);
   const name = s => Q.names[s - 1];
   let session, dict = null, dictOff = null, smp = null, noLang = false;
   const smpReady = (async () => { try { if (window.claude) smp = await claude.use('sample'); } catch (e) {} })();
@@ -122,7 +123,7 @@
     book.delete(k); saveLocal(); return true;
   }
 
-  function openAyahSelector(s, n) {
+  function openAyahSelector(s, n, target = 'both') {
     const ayah = Q.ayat.find(a => a[0] === s && a[1] === n);
     const text = ayah[3].replace(/[\s\u00a0]*[٠-٩]+$/u, '').trim();
     const words = text.split(/\s+/).filter(Boolean), selected = new Set();
@@ -143,6 +144,8 @@
     overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
     overlay.querySelector('.report-close').onclick = close;
     document.addEventListener('keydown', onKey); dialog.focus();
+    if (target === 'errors') overlay.querySelector('#selectionToNotes').hidden = true;
+    if (target === 'notes') overlay.querySelector('#selectionToErrors').hidden = true;
     const wholeBox = overlay.querySelector('#wholeAyahChoice');
     const groups = () => {
       if (wholeBox.checked) return [{ text, indexes: [], whole: true }];
@@ -161,7 +164,7 @@
     overlay.querySelector('#selectionToErrors').onclick = async e => {
       const gs=groups(); if (!gs.length) { status.textContent='حدّد كلمة أو أكثر، أو اختر الآية كاملة.'; return; }
       e.currentTarget.disabled=true; let count=0;
-      for (const g of gs) { const added=await addEntry(g.whole ? {s,n,type:'ayah'} : {s,n,type:'selected',want:g.text,got:'',notes:['موضع محدد من الآية']}); if (added) count++; }
+      for (let i=0;i<gs.length;i++) { const g=gs[i],note=overlay.querySelector(`[data-group-note="${i}"]`)?.value.trim()||'',entry=g.whole?{s,n,type:'ayah',note}:{s,n,type:'selected',want:g.text,got:'',notes:['موضع محدد من الآية'],note};const key=keyOf(entry),old=book.get(key);if(old){if(note){old.note=note;old.at=Date.now();saveLocal();await ready;await push(key,old);}continue;}if(await addEntry(entry))count++; }
       status.textContent=count ? `أُضيف ${ar(count)} موضع إلى دفتر أخطائي.` : 'المواضع محددة سابقًا في دفتر أخطائي.'; e.currentTarget.disabled=false;
     };
     overlay.querySelector('#selectionToNotes').onclick = async e => {
@@ -222,87 +225,63 @@
     recite();
   }
 
-  let juzShown = null, nbPage = 0, addOpen = false; const suOpen = new Set();
+  let juzShown = null, errorSuraShown = 0, noteJuzShown = null, noteSuraShown = 0, nbPage = 0;
+  let mistakeSearchState = { q: '', hits: [], more: 30, selected: null, note: '', message: '' };
+  const suOpen = new Set();
   function notebook() {
     stopDict();
-    const items = [...book].sort((a, b) => a[1].s - b[1].s || a[1].n - b[1].n);
-    const ayahOf = m => Q.ayat.find(a => a[0] === m.s && a[1] === m.n);
-    const where = m => `<div class="mute">سورة ${name(+m.s)}، الآية ${ar(+m.n)}</div>`;
-    const card = ([k, m]) => {
-      const whole = m.type === 'ayah' || m.type === 'review';
-      const head = whole ? `<p class="mushaf">${ayahOf(m)[3]}</p><div>${LABEL[m.type]}</div>`
-        : `<div class="word ${m.type === 'tashkeel' ? 'tashkeel' : 'wrong'}">${esc(m.type === 'extra' ? m.got : m.want)}</div>
-           <div>${m.type === 'missing' ? 'كلمة لم تُتَلَ' : m.type === 'extra' ? 'كلمة زائدة' : m.type === 'selected' ? 'موضع من الآية اختير للحفظ' : m.got ? `${LABEL[m.type]}، أُدخلت <b>${esc(m.got)}</b>` : LABEL[m.type]}</div>
-           ${(m.notes || []).map(n => `<div class="mute">${esc(n)}</div>`).join('')}`;
-      return `<li data-key="${esc(k)}">${head}${where(m)}
-        ${whole ? '' : `<details><summary>عرض الآية</summary><p class="mushaf">${ayahOf(m)[3]}</p></details>`}
-        ${m.note ? `<div class="mute">ملاحظتي: ${esc(m.note)}</div>` : ''}
-        <details><summary>الآيات السابقة</summary>${ctxHtml(ctxAyat(ayahOf(m), 6))}</details>
-        <div class="row"><button class="nav" data-act="go">اتلُ الآية</button><button class="alt" data-act="note">${m.note ? 'عدّل الملاحظة' : 'إضافة ملاحظة'}</button><button class="danger" data-act="del">حذفها من الدفتر</button></div></li>`;
-    };
-    const groups = [['كلمات تحتاج إلى مراجعة', m => !['ayah', 'review'].includes(m.type)], ['آيات تحتاج إلى مراجعة كلها', m => m.type === 'ayah'], ['آيات في دفتر المراجعة', m => m.type === 'review']];
-    const juzOf = m => ayahOf(m)[7];
-    const juzList = [...new Set(items.map(([, m]) => juzOf(m)))].sort((p, q) => p - q);
-    if (juzShown === null || (juzShown !== 0 && !juzList.includes(juzShown))) juzShown = juzList.length ? juzList[0] : 0;
-    const shown = items.filter(([, m]) => !juzShown || juzOf(m) === juzShown);
-    const PER = 1e9, pages = 1;
-    nbPage = Math.min(nbPage, pages - 1);
-    const pageItems = shown.slice(nbPage * PER, (nbPage + 1) * PER);
-    const juzIdx = juzList.indexOf(juzShown);
-    const juzNav = juzShown ? `<div class="row"><button class="nav" data-j="-1" ${juzIdx > 0 ? '' : 'disabled'}>→ الجزء السابق</button><button class="nav" data-j="1" ${juzIdx < juzList.length - 1 ? '' : 'disabled'}>الجزء التالي ←</button></div>` : '';
-    const pager = pages > 1 ? `<div class="row pager"><button class="nav" data-p="-1" ${nbPage ? '' : 'disabled'}>→ السابقة</button><span class="mute">صفحة ${ar(nbPage + 1)} من ${ar(pages)}</span><button class="nav" data-p="1" ${nbPage < pages - 1 ? '' : 'disabled'}>التالية ←</button></div>` : '';
-    const addForm = `<details ${addOpen ? 'open' : ''}><summary>أضف آية إلى الدفتر يدويًا</summary><div class="notewrap"><label>السورة<select id="mSura">${Q.names.map((nm, i) => `<option value="${i + 1}">${ar(i + 1)}. ${nm}</option>`).join('')}</select></label><label>رقم الآية<input id="mAyah" inputmode="numeric" autocomplete="off"></label><label>ملاحظة (يمكنك تركها فارغة إن أردت)<input id="mNote" type="text" maxlength="300"></label><button type="button" class="main" id="mAdd">إضافة إلى الدفتر</button><span class="mute" id="mSay" role="status"></span></div></details>`;
-    const section = j => {
-      const inJuz = pageItems.filter(([, m]) => juzOf(m) === j);
-      const suras = [...new Set(inJuz.map(([, m]) => +m.s))].sort((p, q) => p - q);
-      return `<h2 class="juz">الجزء ${ar(j)} (${ar(inJuz.length)})</h2>` + suras.map(su => {
-        const mine = inJuz.filter(([, m]) => +m.s === su);
-        return `<details class="su" data-su="${su}" ${suOpen.has(su) ? 'open' : ''}><summary><span class="sun">سورة ${name(su)}</span><span class="ncnt">${ar(mine.length)} في الدفتر</span></summary><div class="subody">` + groups.map(([title, is]) => {
-          const g = mine.filter(([, m]) => is(m));
-          return g.length ? `<h3 class="group">${title} (${ar(g.length)})</h3><ul class="book">${g.map(card).join('')}</ul>` : '';
-        }).join('') + '</div></details>';
+    const items = [...book].sort((a,b) => a[1].s - b[1].s || a[1].n - b[1].n);
+    const ayahOf = m => Q.ayat.find(a => a[0] === +m.s && a[1] === +m.n);
+    const juzOf = m => ayahOf(m)?.[7] || 0;
+    const allJuz = Array.from({length:30}, (_,i) => i+1);
+    const inJuz = juzShown === null ? [] : items.filter(([,m]) => !juzShown || juzOf(m) === juzShown);
+    const suras = [...new Set(inJuz.map(([,m]) => +m.s))].sort((a,b) => a-b);
+    if (errorSuraShown && !suras.includes(errorSuraShown)) errorSuraShown = 0;
+    const shown = inJuz.filter(([,m]) => !errorSuraShown || +m.s === errorSuraShown);
+    const verseMap = new Map();
+    shown.forEach(([k,m]) => { const ref=`${m.s}:${m.n}`; verseMap.set(ref, [...(verseMap.get(ref)||[]), [k,m]]); });
+    const verses = [...verseMap.entries()].map(([ref,entries]) => ({ref, ayah:ayahOf(entries[0][1]), entries}));
+    const cards = verses.map(({ref,ayah,entries}) => {
+      if (!ayah) return '';
+      const [s,n] = ref.split(':');
+      const entryRows = entries.map(([k,m]) => {
+        const whole = m.type === 'ayah' || m.type === 'review';
+        const itemText = whole ? LABEL[m.type] : m.type === 'extra' ? `كلمة زائدة: ${esc(m.got||'')}` : m.type === 'missing' ? `كلمة ناقصة: ${esc(m.want||'')}` : m.type === 'wrong' ? `قلت «${esc(m.got||'')}» بدل «${esc(m.want||'')}»` : m.type === 'selected' ? `موضع محدد: ${esc(m.want||'')}` : m.type === 'tashkeel' ? `ضبط «${esc(m.want||'')}» يحتاج إلى مراجعة` : LABEL[m.type] || 'موضع للمراجعة';
+        return `<li class="mistake-detail" data-key="${esc(k)}"><span>${itemText}</span>${m.note ? `<p class="mute">ملاحظتي: ${esc(m.note)}</p>` : ''}<div class="row"><button class="alt" data-act="note">${m.note ? 'تعديل الملاحظة' : 'إضافة ملاحظة'}</button><button class="danger" data-act="del">حذف هذا الموضع</button></div></li>`;
       }).join('');
+      const detailSummary = entries.length > 3 ? `<details class="mistake-error-summary"><summary>إظهار ملخص أخطاء الآية (${ar(entries.length)})</summary><ul class="mistake-details">${entryRows}</ul></details>` : `<ul class="mistake-details">${entryRows}</ul>`;
+      return `<article class="mistake-verse"><label class="mistake-pick"><input type="checkbox" data-pick-verse="${ref}">تحديد الآية لإعادة التسميع</label><p class="mushaf">${ayah[3]}</p><div class="mute">سورة ${name(+s)}، الآية ${ar(+n)} · الصفحة ${ar(ayah[2])}</div>${detailSummary}</article>`;
+    }).join('');
+    const searchResults = mistakeSearchState.hits.length ? `<ul class="book">${mistakeSearchState.hits.slice(0,mistakeSearchState.more).map(a => { const ref=`${a[0]}:${a[1]}`; return `<li><button type="button" class="resbtn" data-mistake-result="${ref}"><b>سورة ${name(a[0])}، الآية ${ar(a[1])}</b><span class="mushaf sm">${hl(a, mistakeSearchState.q ? norm(mistakeSearchState.q).split(' ') : [])}</span></button></li>`; }).join('')}</ul>${mistakeSearchState.hits.length>mistakeSearchState.more?'<div class="row"><button type="button" class="alt" id="mistakeSearchMore">اعرض مزيدًا من الآيات</button></div>':''}` : (mistakeSearchState.q ? '<p class="mute">لم يُعثر على آية مطابقة.</p>' : '');
+    const selectedAyah = mistakeSearchState.selected ? ayahBy(mistakeSearchState.selected) : null;
+    const addSelected = selectedAyah ? `<div class="manual-ayah"><p class="mushaf">${selectedAyah[3]}</p><p class="mute">سورة ${name(selectedAyah[0])}، الآية ${ar(selectedAyah[1])}</p><label>ملاحظة على الآية (يمكنك تركها فارغة إن أردت)<textarea id="manualMistakeNote" maxlength="500">${esc(mistakeSearchState.note)}</textarea></label><button type="button" class="main" id="manualMistakeSave">إضافة إلى دفتر أخطائي</button></div>` : '';
+    const juzOptions = `<option value="" disabled ${juzShown===null?'selected':''}>اختر الجزء</option><option value="0">كل الأجزاء</option>${allJuz.map(j=>`<option value="${j}">الجزء ${ar(j)}</option>`).join('')}`;
+    const suraOptions = `<option value="0">كل السور</option>${suras.map(s=>`<option value="${s}">سورة ${name(s)}</option>`).join('')}`;
+    h(`<button type="button" class="book-back" id="bookBack" aria-label="رجوع">←</button><h2>عدد أخطائي: ${ar(items.length)}</h2><div class="book-columns"><section class="book-column mistake-column"><label class="book-filter">اختر الجزء<select id="juz">${juzOptions}</select></label>${juzShown!==null?`<label class="book-filter">اختر السورة<select id="errorSura">${suraOptions}</select></label>`:''}${juzShown===null?'':verses.length?`<label class="mistake-select-all"><input type="checkbox" id="selectAllErrors">تحديد أخطاء الجزء أو السورة كلها</label><div class="mute" id="mistakeStatus" role="status"></div><div class="mistake-verse-list">${cards}</div><div class="book-bottom-action"><button type="button" class="main" id="playSelected" disabled>اتلُ هذه الآيات</button></div>`:'<p class="mute">لا توجد أخطاء في هذا الجزء أو السورة.</p>'}</section><section class="book-column mistake-search-column"><div class="search-card"><h2>ابحث عن آية لإضافتها</h2><div class="notewrap"><label>كلمات من الآية<input id="mistakeSearchQ" autocomplete="off" placeholder="اكتب كلمات من الآية"></label><button type="button" class="main" id="mistakeSearchGo">ابحث</button></div><p class="mute" id="mistakeSearchMsg" role="status">${esc(mistakeSearchState.message)}</p>${searchResults}${addSelected}</div></section></div>`);
+    document.body.classList.add('notebook-screen'); $('juz').value=juzShown===null?'':String(juzShown); if($('errorSura'))$('errorSura').value=String(errorSuraShown); $('mistakeSearchQ').value=mistakeSearchState.q; $('mistakeSearchQ').oninput=()=>{mistakeSearchState.q=$('mistakeSearchQ').value;}; $('juz').onchange=()=>{juzShown=$('juz').value===''?null:+$('juz').value;errorSuraShown=0;nbPage=0;notebook();}; if($('errorSura'))$('errorSura').onchange=()=>{errorSuraShown=+$('errorSura').value;notebook();}; on('bookBack',setup);
+    $('mistakeSearchGo').onclick = () => { mistakeSearchState.q=$('mistakeSearchQ').value.trim(); const result=searchQuran(mistakeSearchState.q); mistakeSearchState.more=30; mistakeSearchState.hits=result ? result.hits : []; mistakeSearchState.selected=null; mistakeSearchState.message=result ? `عُثر على ${countWord(result.hits.length)}.` : 'أدخل كلمتين على الأقل للبحث.'; notebook(); };
+    app.querySelectorAll('[data-mistake-result]').forEach(b => { b.onclick = () => { mistakeSearchState.selected=b.dataset.mistakeResult; mistakeSearchState.note=''; notebook(); }; });
+    if ($('manualMistakeNote')) $('manualMistakeNote').oninput = () => { mistakeSearchState.note=$('manualMistakeNote').value; };
+    if ($('mistakeSearchMore')) $('mistakeSearchMore').onclick = () => { mistakeSearchState.more += 30; notebook(); };
+    if ($('manualMistakeSave')) $('manualMistakeSave').onclick = async () => { const a=selectedAyah; if(!a)return; const entry={s:a[0],n:a[1],type:'ayah',note:mistakeSearchState.note.trim()}, key=keyOf(entry), old=book.get(key); if(old){old.note=entry.note;saveLocal();await ready;await push(key,old);}else await addEntry(entry); juzShown=juzShown||a[7]; errorSuraShown=a[0]; mistakeSearchState.message='أُضيفت الآية إلى دفتر أخطائك.'; mistakeSearchState.selected=null; notebook(); };
+    const replay = list => { const unique=[...new Set(list)].filter(Boolean).sort((a,b)=>Q.ayat.indexOf(a)-Q.ayat.indexOf(b)); if(unique.length) reviewSession(unique); };
+    const focusedReplay = targets => {
+      const ordered=[...new Set(targets)].sort((a,b)=>Q.ayat.indexOf(a)-Q.ayat.indexOf(b)), runs=[];
+      ordered.forEach(a => { const run=runs[runs.length-1]; if(run && a[0]===run.at(-1)[0] && Q.ayat.indexOf(a)===Q.ayat.indexOf(run.at(-1))+1) run.push(a); else runs.push([a]); });
+      const list=[], seen=new Set();
+      runs.forEach(run => [...ctxAyat(run[0],3),...run].forEach(a=>{const ref=`${a[0]}:${a[1]}`;if(!seen.has(ref)){seen.add(ref);list.push(a);}}));
+      replay(list);
     };
-    h(`<h2>دفتر أخطائي (${ar(items.length)})</h2>
-      ${items.length ? '' : '<p>الدفتر فاضي. بعد أي تصحيح اضغط على زرار الإضافة.</p>'}
-      ${addForm}
-      ${items.length ? `<label>الجزء<select id="juz"><option value="0">كل الأجزاء</option>${juzList.map(j => `<option value="${j}">الجزء ${ar(j)} (${ar(items.filter(([, m]) => juzOf(m) === j).length)})</option>`).join('')}</select></label>${juzNav}` : ''}
-      <div class="row">${items.length ? `<button class="main" id="all">${juzShown ? `اتلُ آيات الجزء ${ar(juzShown)}` : 'اتلُ جميع آيات الدفتر'}</button>` : ''}<button class="alt" id="home">رجوع</button></div>
-      ${pager}
-      ${juzList.filter(j => !juzShown || j === juzShown).map(section).join('')}
-      ${pager}`);
-    if (items.length) { $('juz').value = juzShown; $('juz').onchange = () => { juzShown = +$('juz').value; nbPage = 0; notebook(); }; }
-    app.querySelectorAll('details.su').forEach(d => { d.ontoggle = () => { if (d.open) suOpen.add(+d.dataset.su); else suOpen.delete(+d.dataset.su); }; });
-    app.querySelectorAll('[data-j]').forEach(b => { b.onclick = () => { juzShown = juzList[juzIdx + +b.dataset.j]; nbPage = 0; notebook(); }; });
-    app.querySelectorAll('[data-p]').forEach(b => { b.onclick = () => { nbPage += +b.dataset.p; notebook(); window.scrollTo(0, 0); }; });
-    $('mAdd').onclick = async () => {
-      const sN = +$('mSura').value, aN = +$('mAyah').value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)), cnt = suraAyat(sN).length;
-      if (!Number.isInteger(aN) || aN < 1 || aN > cnt) { $('mSay').textContent = ` رقم الآية لازم يكون من ١ لـ ${ar(cnt)}.`; return; }
-      const m = { s: sN, n: aN, type: 'review', at: Date.now(), local: true }, key = keyOf(m), note = $('mNote').value.trim();
-      const v = book.get(key) || m; if (note) v.note = note;
-      book.set(key, v); saveLocal(); await ready; await push(key, v);
-      juzShown = Q.ayat.find(a => a[0] === sN && a[1] === aN)[7]; nbPage = 0; addOpen = true; suOpen.add(sN); notebook();
-    };
-    on('home', setup);
-    if (items.length) on('all', () => reviewSession([...new Set(shown.map(([, m]) => ayahOf(m)))]));
-    app.querySelectorAll('[data-act]').forEach(b => {
-      const k = b.closest('li').dataset.key;
-      b.onclick = async () => {
-        if (b.dataset.act === 'go') reviewSession([ayahOf(book.get(k))]);
-        else if (b.dataset.act === 'note') {
-          const li = b.closest('li'); if (li.querySelector('.notewrap')) return;
-          const w = document.createElement('div'); w.className = 'notewrap';
-          w.innerHTML = '<input type="text" maxlength="300" aria-label="الملاحظة"><button type="button" class="main">احفظ</button>';
-          const i = w.querySelector('input'); i.value = book.get(k).note || '';
-          w.querySelector('button').onclick = async () => { const v = book.get(k); v.note = i.value.trim(); saveLocal(); await ready; await push(k, v); notebook(); };
-          li.append(w); i.focus();
-        }
-        else if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'هل تريد الحذف؟ اضغط مرة أخرى للتأكيد'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'حذفها من الدفتر'; } }, 4000); }
-        else { b.disabled = true; if (await remove(k)) notebook(); else { b.disabled = false; b.textContent = 'تعذّر حذفها. حاول مرة أخرى.'; } }
-      };
-    });
-  }
+    const replayAllVisible=()=>{const targets=verses.map(v=>v.ayah).filter(Boolean),pages=new Map();targets.forEach(a=>{const key=String(a[2]);pages.set(key,[...(pages.get(key)||[]),a]);});const list=[];pages.forEach(group=>{if(group.length>=2)list.push(...Q.ayat.filter(a=>a[2]===group[0][2]));else list.push(...ctxAyat(group[0],3),group[0]);});replay(list);};
+    let allErrorsMode=false;const syncSelection=()=>{const boxes=[...app.querySelectorAll('[data-pick-verse]')],checked=boxes.filter(b=>b.checked);if($('playSelected'))$('playSelected').disabled=!checked.length;if($('selectAllErrors'))$('selectAllErrors').checked=boxes.length>0&&checked.length===boxes.length;if($('mistakeStatus'))$('mistakeStatus').textContent=checked.length?`تم تحديد ${ar(checked.length)} آية.`:'';};
+    app.querySelectorAll('[data-pick-verse]').forEach(box=>{box.onchange=()=>{allErrorsMode=false;syncSelection();};});if($('selectAllErrors'))$('selectAllErrors').onchange=()=>{allErrorsMode=$('selectAllErrors').checked;app.querySelectorAll('[data-pick-verse]').forEach(b=>b.checked=allErrorsMode);syncSelection();};if($('playSelected'))$('playSelected').onclick=()=>{const boxes=[...app.querySelectorAll('[data-pick-verse]:checked')];if(allErrorsMode)replayAllVisible();else focusedReplay(boxes.map(b=>ayahBy(b.dataset.pickVerse)));};
+    app.querySelectorAll('[data-act]').forEach(b=>{const li=b.closest('[data-key]'),k=li.dataset.key;b.onclick=async()=>{
+      if(b.dataset.act==='note'){if(li.querySelector('.notewrap'))return;const w=document.createElement('div');w.className='notewrap';w.innerHTML='<input type="text" maxlength="300" aria-label="الملاحظة"><button type="button" class="main">احفظ</button>';const inp=w.querySelector('input');inp.value=book.get(k).note||'';w.querySelector('button').onclick=async()=>{const v=book.get(k);v.note=inp.value.trim();saveLocal();await ready;await push(k,v);notebook();};li.append(w);inp.focus();}
+      else if(!b.dataset.sure){b.dataset.sure='1';b.textContent='اضغط مرة أخرى للتأكيد';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='حذف هذا الموضع';}},4000);}
+      else {b.disabled=true;if(await remove(k))notebook();else{b.disabled=false;b.textContent='تعذّر الحذف.';}}
+    };});
 
+  }
 
 
   /* المصحف: صفحات بالرسم العثماني، بحث بالإملاء العادي، ولوحة لكل آية */
@@ -324,7 +303,7 @@
   }
   const hl = (a, ws) => wordsOf(a).map(w => { const n = norm(w), l = n.replace(/ا/g, ''); return ws.some(t => n.includes(t) || (t.replace(/ا/g, '') && l.includes(t.replace(/ا/g, '')))) ? `<span class="diff">${esc(w)}</span>` : esc(w); }).join(' ');
   const bism = Q.ayat[0][3].replace(/\s*[٠-٩]+\s*$/, '');
-  let rd = { page: store.get().rpage || 1, q: '', res: null, more: 50, sel: null };
+  let rd = { page: 1, q: '', res: null, more: 50, sel: null };
 
   /* صفحة البحث: مستقلة عن صفحة المصحف */
   function searchView() {
@@ -352,46 +331,31 @@
 
   function mushafView(opt) {
     stopDict();
-    if (opt && opt.ref) { const a = ayahBy(opt.ref); rd.page = a[2]; rd.sel = opt.ref; rd.res = null; }
-    rd.page = Math.min(604, Math.max(1, rd.page));
-    try { store.set({ ...store.get(), rpage: rd.page }); } catch (e) {}
-    const onPage = Q.ayat.filter(a => a[2] === rd.page);
-    const noted = new Set([...notes.values()].flatMap(v => v.refs));
-    h(`<p class="row"><button class="alt" id="rBack">→ رجوع</button><button class="alt" id="rSearch">البحث في القرآن</button><button class="alt" id="rNotes">دفتر ملاحظاتي</button></p>
-      <h2>المصحف</h2>
-      <div id="rBody"></div><div id="rPanel" class="sheet" hidden></div>`);
-    const body = $('rBody');
-    {
-      const first = onPage[0], sOf = first ? first[0] : 1;
-      let out = '', open = false;
-      const closeP = () => { if (open) { out += '</p>'; open = false; } };
-      onPage.forEach(a => {
-        if (a[1] === 1) { closeP(); out += `<h3 class="sura">سورة ${name(a[0])}</h3>${a[0] !== 1 && a[0] !== 9 ? `<p class="mushaf bism">${bism}</p>` : ''}`; }
-        if (!open) { out += '<p class="mushaf page">'; open = true; }
-        const r = `${a[0]}:${a[1]}`;
-        out += `<span class="ay${noted.has(r) ? ' has-note' : ''}${rd.sel === r ? ' sel' : ''}" data-r="${r}" role="button" tabindex="0" aria-label="سورة ${name(a[0])} آية ${a[1]}">${a[3]}</span> `;
-      });
-      closeP();
-      const chips = []; for (let q = Math.max(1, rd.page - 2); q <= Math.min(604, rd.page + 2); q++) chips.push(`<button type="button" class="${q === rd.page ? 'main' : 'alt'}" data-pg="${q}" ${q === rd.page ? 'disabled aria-current="page"' : ''}>${ar(q)}</button>`);
-      const pager = `<div class="row pager"><button class="nav" data-pg="prev" ${rd.page > 1 ? '' : 'disabled'}>→ الصفحة السابقة</button><span class="mute">صفحة ${ar(rd.page)} من ${ar(604)}</span><button class="nav" data-pg="next" ${rd.page < 604 ? '' : 'disabled'}>الصفحة التالية ←</button></div><div class="row pager">${chips.join('')}</div>`;
-      body.innerHTML = `${pager}
-        <div class="notewrap"><label>السورة<select id="rSura">${Q.names.map((nm, i) => `<option value="${i + 1}">${ar(i + 1)}. ${nm}</option>`).join('')}</select></label>
-          <label>رقم الصفحة<input id="rPg" inputmode="numeric" autocomplete="off"></label><button class="alt" id="rGo">روح</button></div>
-        <p class="mute">اضغط على أي آية لفتح خياراتها: عرض ملاحظاتها، أو إضافة ملاحظة، أو تلاوتها. تظهر الآيات المرتبطة بملاحظة بخط منقّط أسفلها.</p>
-        <div id="rText">${out}</div>
-        ${pager}`;
-      $('rSura').value = sOf;
-      body.querySelectorAll('[data-pg]').forEach(b => { b.onclick = () => { const v = b.dataset.pg; rd.page = v === 'prev' ? rd.page - 1 : v === 'next' ? rd.page + 1 : +v; rd.sel = null; mushafView(); window.scrollTo(0, 0); }; });
-      $('rSura').onchange = () => { rd.page = pagesOf(+$('rSura').value)[0]; rd.sel = null; mushafView(); };
-      const go = () => { const n = +$('rPg').value.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)); if (Number.isInteger(n) && n >= 1 && n <= 604) { rd.page = n; rd.sel = null; mushafView(); } };
-      $('rGo').onclick = go; $('rPg').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(); } };
-      const pick = el => { const sp = el.closest('.ay'); if (!sp) return; rd.sel = sp.dataset.r; body.querySelectorAll('.ay.sel').forEach(x => x.classList.remove('sel')); sp.classList.add('sel'); openPanel(sp.dataset.r); };
-      $('rText').onclick = e => pick(e.target);
-      $('rText').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(e.target); } };
-      if (rd.sel && ayahBy(rd.sel)[2] === rd.page) { const el = body.querySelector('.ay.sel'); if (el) { el.scrollIntoView({ block: 'center' }); openPanel(rd.sel); } }
-    }
-    on('rBack', setup); on('rSearch', () => searchView()); on('rNotes', () => notesView());
-    if (opt && opt.msg && $('pMsg')) $('pMsg').textContent = opt.msg;
+    if (opt && opt.ref) { const a=ayahBy(opt.ref); rd.page=a[2]; rd.sel=opt.ref; rd.res=null; }
+    rd.page=Math.min(604,Math.max(1,rd.page));
+    try { store.set({ ...store.get(), rpage:rd.page }); } catch(e) {}
+    const onPage=Q.ayat.filter(a=>a[2]===rd.page), noted=new Set([...notes.values()].flatMap(v=>v.refs||[]));
+    h(`<div class="quran-workspace"><section class="quran-search-pane"><div class="search-card"><h2>البحث في القرآن</h2><div class="notewrap"><label>كلمات من الآية<input id="mushafSearchQ" autocomplete="off" placeholder="اكتب كلمات من الآية"></label><button type="button" class="main" id="mushafSearchGo">ابحث</button></div><p class="mute" id="mushafSearchMsg" role="status"></p><div id="mushafSearchResults"></div></div></section><section class="quran-reader-pane"><div class="quran-reader-top"><button type="button" class="alt quran-back-arrow" id="rBack" aria-label="رجوع">←</button></div><div class="quran-page-tools"><label>السورة<select id="rSura">${Q.names.map((nm,i)=>`<option value="${i+1}">${ar(i+1)}. ${nm}</option>`).join('')}</select></label><label>رقم الصفحة<input id="rPg" inputmode="numeric" autocomplete="off" value="${ar(rd.page)}"></label><button type="button" class="alt" id="rGo">انتقل</button></div><div id="mushafPage" class="summary-page mushaf-reader-page"></div><div class="summary-page-controls quran-page-controls"><button type="button" class="nav" id="pagePrev" aria-label="الصفحة السابقة">←</button><span class="mute" id="pageLabel"></span><button type="button" class="nav" id="pageNext" aria-label="الصفحة التالية">→</button></div></section></div><div id="ayahActionModal" class="ayah-action-backdrop" hidden></div>`);
+    document.body.classList.add('quran-screen');
+    $('rSura').value=onPage[0]?.[0]||1;
+    const renderPage=()=>{
+      const list=Q.ayat.filter(a=>a[2]===rd.page),first=list[0];if(!first)return;
+      const raw=list.map(a=>{const verse=a[3].replace(/[\\s\\u00a0]*[٠-٩]+$/u,'').trim();return `<span class="summary-ayah ${noted.has(`${a[0]}:${a[1]}`)?'has-note':''}${rd.sel===`${a[0]}:${a[1]}`?' sel':''}" data-r="${a[0]}:${a[1]}" role="button" tabindex="0" aria-label="سورة ${name(a[0])}، الآية ${ar(a[1])}">${verse}<span class="summary-ayah-mark"> ۞${ar(a[1])} </span></span>`;}).join(' ');
+      const page=$('mushafPage');page.classList.toggle('summary-page-opening',first[0]===1);page.innerHTML=`<header class="mushaf-page-head"><span>سورة ${esc(name(first[0]))}</span><span>الجزء ${ar(first[7])}</span></header><div class="mushaf-page-body" id="mushafPageBody" dir="rtl">${raw}</div><footer class="mushaf-page-foot">${ar(rd.page)}</footer>`;
+      $('pageLabel').textContent=`الصفحة ${ar(rd.page)} من ٦٠٤`;$('pagePrev').disabled=rd.page<=1;$('pageNext').disabled=rd.page>=604;
+      $('rSura').value=first[0];
+      $('mushafPageBody').onclick=e=>{const ay=e.target.closest('[data-r]');if(ay){rd.sel=ay.dataset.r;renderPage();openPanel(rd.sel);}};
+      $('mushafPageBody').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){const ay=e.target.closest('[data-r]');if(ay){e.preventDefault();rd.sel=ay.dataset.r;renderPage();openPanel(rd.sel);}}};
+    };
+    const movePage=delta=>{rd.page=Math.min(604,Math.max(1,rd.page+delta));try{store.set({...store.get(),rpage:rd.page});}catch(e){}rd.sel=null;$('rPg').value=ar(rd.page);renderPage();};
+    $('pagePrev').onclick=()=>movePage(-1);$('pageNext').onclick=()=>movePage(1);
+    $('rSura').onchange=()=>{rd.page=pagesOf(+$('rSura').value)[0];try{store.set({...store.get(),rpage:rd.page});}catch(e){}rd.sel=null;$('rPg').value=ar(rd.page);renderPage();};
+    $('rGo').onclick=()=>{const n=+$('rPg').value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));if(Number.isInteger(n)&&n>=1&&n<=604){rd.page=n;try{store.set({...store.get(),rpage:rd.page});}catch(e){}rd.sel=null;renderPage();}};
+    $('rPg').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('rGo').click();}};
+    const runSearch=()=>{rd.q=$('mushafSearchQ').value.trim();const result=searchQuran(rd.q);rd.res=result;$('mushafSearchMsg').textContent=result?`عُثر على ${countWord(result.hits.length)}.`:'أدخل كلمتين على الأقل للبحث.';const box=$('mushafSearchResults');if(!result){box.innerHTML='';return;}box.innerHTML=`<ul class="book">${result.hits.slice(0,30).map(a=>`<li><button type="button" class="resbtn" data-mushaf-result="${a[0]}:${a[1]}"><b>سورة ${name(a[0])}، الآية ${ar(a[1])} · صفحة ${ar(a[2])}</b><span class="mushaf sm">${hl(a,result.ws)}</span></button></li>`).join('')}</ul>${result.hits.length>30?'<p class="mute">تظهر أول ٣٠ نتيجة.</p>':''}`;box.querySelectorAll('[data-mushaf-result]').forEach(b=>b.onclick=()=>mushafView({ref:b.dataset.mushafResult}));};
+    $('mushafSearchGo').onclick=runSearch;$('mushafSearchQ').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();runSearch();}};$('mushafSearchQ').value=rd.q||'';if(rd.q)runSearch();
+    on('rBack',setup);
+    renderPage();if(rd.sel&&opt?.open!==false)openPanel(rd.sel);if(opt?.msg)$('mushafSearchMsg').textContent=opt.msg;
   }
 
   /* التفسير المبسّط: معاني الكلمات الغريبة + المعنى + المغزى (بيتولّد بـ Claude ويتخزّن على الجهاز) */
@@ -461,38 +425,48 @@
     smpReady.then(() => { if (smp && box.isConnected && !box.innerHTML) draw(); });
   }
 
-  function openPanel(ref) {
-    const a = ayahBy(ref), [s, n] = a, P = $('rPanel');
-    const linked = [...notes].filter(([, v]) => v.refs.includes(ref));
-    P.hidden = false;
-    if ($('rText')) $('rText').style.paddingBottom = '55vh';
-    const selEl = document.querySelector('.ay.sel'); if (selEl) selEl.scrollIntoView({ block: 'start' });
-    P.innerHTML = `<div class="row"><b>سورة ${name(s)}، الآية ${ar(n)}</b><button type="button" class="alt" id="pClose">إغلاق</button></div>
-      <p class="mushaf sm">${a[3]}</p>
-      <div class="row"><button type="button" class="main" id="pNew">إضافة ملاحظة إلى هذه الآية</button></div>
-      <div class="row"><button type="button" class="nav" id="pAddTo">أضفها إلى ملاحظة موجودة</button></div>
-      <p class="mute" id="pMsg" role="status"></p>
-      <div id="pTaf"></div>
-      ${linked.length ? `<h3>ملاحظاتك على هذه الآية (${ar(linked.length)})</h3><ul class="book">${linked.map(([k, v]) => `<li><div class="note">${esc(v.text) || '<span class="mute">بلا نص</span>'}</div><div class="mute">مرتبطة بـ ${countWord(v.refs.length)}</div><button type="button" class="alt" data-e="${k}">افتحها وعدّلها</button></li>`).join('')}</ul>` : ''}
-      <h3>تسميع ودفتر</h3>
-      <div class="row"><button type="button" class="alt" id="pRec">اتلُ هذه الآية</button></div><div id="pBook"></div>`;
-    on('pClose', () => { P.hidden = true; if ($('rText')) $('rText').style.paddingBottom = ''; rd.sel = null; document.querySelectorAll('.ay.sel').forEach(x => x.classList.remove('sel')); });
-    P.querySelectorAll('[data-e]').forEach(b => { b.onclick = () => { const v = notes.get(b.dataset.e); notesView({ id: b.dataset.e, refs: v.refs, text: v.text }); window.scrollTo(0, 0); }; });
-    on('pNew', () => { notesView({ refs: [ref], text: '' }); window.scrollTo(0, 0); });
-    on('pAddTo', () => pickNote(ref, 'إلى أي ملاحظة تريد إضافة الآية؟', async k => {
-      if (k === null) { notesView({ refs: [ref], text: '' }); return; }
-      const ok = await addRefToNote(k, ref);
-      mushafView({ ref, msg: `تمت إضافة الآية إلى الملاحظة «${noteName(notes.get(k))}». يمكنك متابعة إضافة آيات أخرى.` });
-    }));
-    mountTafsir(ref, $('pTaf'), true);
-    on('pRec', () => reviewSession([a]));
-    addButton($('pBook'), { s, n, type: 'review' });
-    P.scrollTop = 0;
+  function openPanel(ref) { openAyahOptions(ref); }
+
+  function openAyahOptions(ref) {
+    const a=ayahBy(ref);if(!a)return;const [s,n]=a;let modal=$('ayahActionModal');if(!modal){document.body.insertAdjacentHTML('beforeend','<div id="ayahActionModal" class="ayah-action-backdrop" data-global-ayah-modal hidden></div>');modal=$('ayahActionModal');}
+    const selected=new Set();let mode='actions';
+    const matchedNotes=()=>{
+      const tokens=new Set(wordsOf(a).map(w=>norm(w)).filter(Boolean));
+      const ranked=[...notes].map(([k,v])=>{const words=new Set((v.refs||[]).flatMap(r=>{const x=ayahBy(r);return x?wordsOf(x).map(w=>norm(w)).filter(Boolean):[];}));const score=[...tokens].filter(w=>words.has(w)).length;return {k,v,score};}).sort((x,y)=>y.score-x.score||(y.v.upd||0)-(x.v.upd||0));
+      const relevant=ranked.filter(x=>x.score>0);return relevant.length?relevant:ranked;
+    };
+    const render=()=>{
+      const list=mode==='existing'?matchedNotes():[];
+      const content=mode==='actions'?`<p class="ayah-action-verse mushaf">${a[3]}</p><div id="ayahTafsir" class="ayah-tafsir-box"><p class="mute">جارٍ تحميل التفسير الميسّر…</p></div><div class="ayah-action-buttons"><button type="button" class="alt" id="ayahAddError">إضافة الآية إلى دفتر أخطائي</button><button type="button" class="main" id="ayahAddNote">إضافة الآية إلى دفتر ملاحظاتي</button></div>`:
+      `<p class="ayah-action-verse mushaf">${noteMarkedText(a,[...selected],ref,'ayah-option')}</p><p class="mute ayah-highlight-help">اضغط الكلمات التي تريد إبرازها في الملاحظة.</p>${mode==='notes'?`<div class="ayah-action-buttons"><button type="button" class="alt" id="ayahExistingNote">إضافة إلى ملاحظة موجودة</button><button type="button" class="main" id="ayahNewNote">إضافة كملاحظة جديدة</button></div>`:''}${mode==='existing'?`<div class="ayah-existing-notes"><h3>الملاحظات التي تتضمن كلمات متقاربة</h3>${list.length?`<ul class="book">${list.map(({k,v,score})=>`<li><button type="button" class="resbtn" data-existing-note="${k}"><b>${esc((v.text||'').trim()||'ملاحظة بلا عنوان')}</b><span class="mute">${countWord(v.refs.length)}${score?' · كلمات متقاربة':''}</span></button></li>`).join('')}</ul>`:'<p class="mute">لا توجد ملاحظات محفوظة بعد.</p>'}</div>`:''}${mode==='new'?`<div class="ayah-new-note"><label>اكتب ملاحظتك على الآية<textarea id="ayahNewNoteText" maxlength="1200" placeholder="يمكنك تركها فارغة إن أردت"></textarea></label><div class="ayah-action-buttons"><button type="button" class="main" id="ayahSaveNewNote">احفظ الملاحظة</button></div></div>`:''}<div class="ayah-note-back-row"><button type="button" class="alt" id="ayahNoteBack">عودة</button></div>`;
+      modal.innerHTML=`<section class="ayah-action-dialog" role="dialog" aria-modal="true" aria-labelledby="ayahActionTitle"><header class="ayah-action-head"><h2 id="ayahActionTitle">سورة ${esc(name(s))}، الآية ${ar(n)}</h2><button type="button" class="alt" id="ayahActionClose">إغلاق</button></header>${content}<p class="mute" id="ayahActionStatus" role="status"></p></section>`;
+      modal.hidden=false;
+      if(mode==='actions')mountTafsir(ref,modal.querySelector('#ayahTafsir'),true);
+      modal.onclick=async e=>{
+        if(e.target===modal||e.target.closest('#ayahActionClose')){modal.hidden=true;return;}
+        const word=e.target.closest('[data-highlight-word]');if(word){e.preventDefault();e.stopPropagation();const i=+word.dataset.highlightIndex;selected.has(i)?selected.delete(i):selected.add(i);word.classList.toggle('is-highlighted',selected.has(i));word.setAttribute('aria-pressed',String(selected.has(i)));return;}
+        if(e.target.closest('#ayahAddError')){modal.hidden=true;openAyahSelector(s,n,'errors');return;}
+        if(e.target.closest('#ayahAddNote')){mode='notes';render();return;}
+        if(e.target.closest('#ayahExistingNote')){mode='existing';render();return;}
+        if(e.target.closest('#ayahNewNote')){mode='new';render();return;}
+        if(e.target.closest('#ayahNoteBack')){mode=mode==='actions'?'actions':mode==='existing'||mode==='new'?'notes':'actions';render();return;}
+        if(e.target.closest('#ayahSaveNewNote')){const button=modal.querySelector('#ayahSaveNewNote'),text=modal.querySelector('#ayahNewNoteText').value.trim(),k='n'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),v={refs:[ref],marks:{[ref]:[...selected].sort((x,y)=>x-y)},text,at:Date.now(),upd:Date.now(),local:true};button.disabled=true;button.textContent='جارٍ الحفظ…';notes.set(k,v);saveNotes();await ready;await pushNote(k,v);modal.hidden=true;mushafView({ref,open:false,msg:'أُضيفت الآية إلى دفتر ملاحظاتك.'});return;}
+        const pick=e.target.closest('[data-existing-note]');if(pick){pick.disabled=true;const v=notes.get(pick.dataset.existingNote);if(v){v.refs=v.refs.includes(ref)?v.refs:[...v.refs,ref];v.marks=v.marks||{};v.marks[ref]=[...selected].sort((x,y)=>x-y);v.upd=Date.now();v.local=true;notes.set(pick.dataset.existingNote,v);saveNotes();await ready;await pushNote(pick.dataset.existingNote,v);modal.hidden=true;mushafView({ref,open:false,msg:`أُضيفت الآية إلى الملاحظة «${noteName(v)}».`});}}
+      };
+    };
+    render();
   }
 
   /* تبويب «ملاحظاتي والمتشابهات» */
   const ayahBy = ref => { const [a, b] = ref.split(':').map(Number); return Q.ayat.find(x => x[0] === a && x[1] === b); };
   const wordsOf = a => { let w = a[4].trim().split(/\s+/); if (a[1] === 1 && a[0] !== 1 && a[0] !== 9) w = w.slice(4); return w.filter(x => /[ء-يٱ]/.test(x)); };
+  function noteMarkedText(a, marks=[], ref='', mode='') {
+    let i=0; return String(a[3]||'').split(/(\s+)/).map(part=>{
+      if(!/[ء-يٱ]/.test(part)) return esc(part);
+      const index=i++, selected=marks.includes(index), attrs=mode?` data-highlight-word data-highlight-mode="${mode}" data-highlight-ref="${ref}" data-highlight-index="${index}" role="button" tabindex="0" aria-pressed="${selected}"`:'';
+      return `<span class="note-word${selected?' is-highlighted':''}${mode?' is-selectable':''}"${attrs}>${esc(part)}</span>`;
+    }).join('');
+  }
   const plainText = a => wordsOf(a).map(plain).join(' ');
   const countWord = n => `${ar(n)} ${n === 1 ? 'آية' : n < 11 ? 'آيات' : 'آية'}`;
   const noteName = v => v ? ((v.text || '').trim().slice(0, 30) || 'بلا نص') : '';
@@ -511,7 +485,7 @@
       return `<li><b>سورة ${name(a[0])}، الآية ${ar(a[1])}</b><p class="mushaf sm">${html}</p>${extra ? extra(a[0] + ':' + a[1]) : ''}</li>`;
     }).join('');
   }
-  let nb = { id: null, refs: [], text: '' }, noteReturn = null, notePage = 0, nsq = { q: '', res: null, more: 30 };
+  let nb = { id: null, refs: [], marks: {}, text: '' }, noteReturn = null, notePage = 0, nsq = { q: '', res: null, more: 30 }, noteEditSession = null;
 
   /* اختيار ملاحظة (من المصحف): قائمة بملاحظاتك + ملاحظة جديدة */
   function pickNote(ref, title, onPick) {
@@ -576,63 +550,90 @@
 
   function notesView(edit) {
     stopDict();
-    if (edit && edit.refs) nb = { id: edit.id || null, refs: [...edit.refs], text: edit.text || '' };
-    else if (edit !== true) nb = { id: null, refs: [], text: '' };
-    const list = [...notes].sort((p, q) => (p[1].at || 0) - (q[1].at || 0));
-    const PER = 8, pages = Math.max(1, Math.ceil(list.length / PER)); notePage = Math.min(notePage, pages - 1);
-    const shown = list.slice(notePage * PER, (notePage + 1) * PER);
-    const num = new Map([...notes].sort((p, q) => (p[1].at || 0) - (q[1].at || 0)).map(([k], i) => [k, i + 1]));
-    const pager = pages > 1 ? `<div class="row pager"><button class="nav" data-np="-1" ${notePage ? '' : 'disabled'}>→ السابقة</button><span class="mute">صفحة ${ar(notePage + 1)} من ${ar(pages)}</span><button class="nav" data-np="1" ${notePage < pages - 1 ? '' : 'disabled'}>التالية ←</button></div>` : '';
-    h(`<p class="row"><button class="alt" id="nBack">→ رجوع</button><button class="alt" id="nMush">المصحف الكريم</button><button class="alt" id="nBook">دفتر أخطائي</button></p>
-      <h2>${nb.id ? 'تعديل الملاحظة' : 'ملاحظة جديدة'}</h2>
-      <ul class="book" id="chips"></ul>
-      <div class="row"><button type="button" class="nav" id="nCmp"></button></div>
-      <label>ملاحظة (يمكنك تركها فارغة إن أردت)<textarea id="nText" placeholder="مثلاً: تتشابه الآيتان في عبارة، لكن الأولى «كذا» والأخرى «كذا»" style="font-size:20px;line-height:1.9;min-height:110px"></textarea></label>
-      <p class="mute" id="nMsg" role="status"></p>
-      <div class="row"><button class="main" id="nSave">${nb.id ? 'احفظ التعديل' : 'احفظ الملاحظة'}</button><button class="alt" id="nClear">${nb.id ? 'إلغاء التعديل' : 'ابدأ من جديد'}</button></div>
-      <h2 style="margin-top:32px">ملاحظاتي (${ar(notes.size)})</h2>
-      ${list.length ? pager : '<p class="mute">لا توجد ملاحظات بعد. ستظهر ملاحظاتك هنا، ويمكنك الوصول إليها من أي جهاز عند تسجيل الدخول إلى الحساب نفسه.</p>'}
-      <div class="ncs">${shown.map(([k, v]) => { const no = num.get(k), hue = (no * 47) % 360, t = (v.text || '').trim(); return `<details class="nc" data-k="${k}" style="--h:${hue}"><summary><span class="nno">${ar(no)}</span><span class="ntt">${t ? esc(t) : ''}</span><span class="ncnt">${countWord(v.refs.length)}</span></summary>
-        <div class="nbody"><ul class="book">${diffRows(v.refs, r => `<button type="button" class="alt" data-open="${r}">افتحها في المصحف</button>`)}</ul>
-        <div class="row"><button class="nav" data-ne="${k}">عدّل</button><button class="nav" data-nc="${k}">قارن بآية أخرى</button><button class="danger" data-nd="${k}">حذفها</button></div></div></details>`; }).join('')}</div>
-      ${list.length ? pager : ''}`);
-    $('nText').value = nb.text;
-    $('nText').oninput = () => { nb.text = $('nText').value; };
-    const msg = t => { $('nMsg').textContent = t; };
-    const drawChips = () => {
-      if (!nb.refs.length) {
-        $('chips').innerHTML = '<li class="mute">لم تحدّد آية لهذه الملاحظة بعد. اضغط «ابحث عن آية» للعثور عليها بكلمات منها، أو افتح المصحف واختر آية.</li>';
-      } else {
-        $('chips').innerHTML = diffRows(nb.refs, r => `<div class="row"><button type="button" class="alt" data-o="${r}">افتحها في المصحف</button><button type="button" class="danger" data-x="${r}">حذفها من الملاحظة</button></div>`);
-        $('chips').querySelectorAll('[data-x]').forEach(b => { b.onclick = () => { nb.refs = nb.refs.filter(r => r !== b.dataset.x); drawChips(); }; });
-        $('chips').querySelectorAll('[data-o]').forEach(b => { b.onclick = () => mushafView({ ref: b.dataset.o }); });
-      }
-      $('nCmp').textContent = nb.refs.length ? '+ مقارنة بآية أخرىة' : '+ ابحث عن آية';
-    };
-    drawChips();
-    $('nCmp').onclick = () => noteSearch();
-    on('nClear', () => { nb = { id: null, refs: [], text: '' }; notesView(); });
-    on('nBack', () => { const back = noteReturn; noteReturn = null; if (back) back(); else setup(); }); on('nBook', notebook); on('nMush', () => mushafView());
-    app.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => { mushafView({ ref: b.dataset.open }); }; });
-    on('nSave', async () => {
-      if (!nb.refs.length) { msg('اختر آية واحدة على الأقل، ثم اضغط «ابحث عن آية».'); return; }
-      const text = $('nText').value.trim(), k = nb.id || 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-      const old = notes.get(k), v = { refs: [...nb.refs], text, at: old ? old.at : Date.now(), upd: Date.now(), local: true };
-      notes.set(k, v); saveNotes(); $('nSave').disabled = true; await ready;
-      await pushNote(k, v);
-      nb = { id: null, refs: [], text: '' }; notePage = 0; notesView();
-      $('nMsg').textContent = 'تم حفظ الملاحظة.';
-    });
-    app.querySelectorAll('[data-np]').forEach(b => { b.onclick = () => { notePage += +b.dataset.np; notesView(true); window.scrollTo(0, 0); }; });
-    app.querySelectorAll('[data-ne]').forEach(b => { b.onclick = () => { const v = notes.get(b.dataset.ne); notesView({ id: b.dataset.ne, refs: v.refs, text: v.text }); window.scrollTo(0, 0); }; });
-    app.querySelectorAll('[data-nc]').forEach(b => { b.onclick = () => { const v = notes.get(b.dataset.nc); nb = { id: b.dataset.nc, refs: [...v.refs], text: v.text || '' }; noteSearch(); }; });
-    app.querySelectorAll('[data-nd]').forEach(b => {
-      b.onclick = async () => {
-        if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'هل تريد الحذف؟ اضغط مرة أخرى للتأكيد'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'حذفها'; } }, 4000); return; }
-        b.disabled = true;
-        if (await removeNote(b.dataset.nd)) notesView(true); else { b.disabled = false; b.textContent = 'تعذّر حذفها. حاول مرة أخرى.'; }
+    if (edit && edit.refs) nb = { id: edit.id || null, refs: [...edit.refs], marks: JSON.parse(JSON.stringify(edit.marks||{})), text: edit.text || '' };
+    else if (edit !== true) nb = { id: null, refs: [], marks: {}, text: '' };
+    const sortRefs=refs=>[...refs].sort((x,y)=>{const a=ayahBy(x),b=ayahBy(y);return (a?.[0]||0)-(b?.[0]||0)||(a?.[1]||0)-(b?.[1]||0);});
+    if (noteEditSession) {
+      const state=noteEditSession, current=notes.get(state.id); if(!current){noteEditSession=null;notesView(true);return;}
+      const results=state.res?`<p class="mute">${state.res.hits.length?`عُثر على ${countWord(state.res.hits.length)}.`:'لم يُعثر على آية مطابقة.'}</p><ul class="book">${state.res.hits.slice(0,30).map(a=>{const ref=`${a[0]}:${a[1]}`,added=state.refs.includes(ref);return `<li><button type="button" class="resbtn note-result${added?' is-added':''}" data-edit-add="${ref}" aria-pressed="${added}"><b>سورة ${name(a[0])}، الآية ${ar(a[1])}${added?' · أُضيفت ✓':''}</b><span class="mushaf sm">${added?noteMarkedText(a,state.marks[ref]||[],ref,'edit'):(state.res.ws?hl(a,state.res.ws):esc(wordsOf(a).join(' ')))}</span></button></li>`;}).join('')}${state.res.hits.length>30?'<p class="mute">تظهر أول ٣٠ نتيجة.</p>':''}</ul>`:'';
+      const selected=sortRefs(state.refs).map(ref=>{const a=ayahBy(ref);return a?`<li class="note-edit-ayah"><p class="mushaf sm">${noteMarkedText(a,state.marks[ref]||[],ref,'edit')}</p><p class="mute">سورة ${name(a[0])}، الآية ${ar(a[1])}</p><button type="button" class="danger" data-edit-remove="${ref}">إزالة الآية</button></li>`:'';}).join('');
+      h(`<button type="button" class="book-back note-edit-cancel" id="noteEditCancel">إلغاء</button><h2 class="note-edit-title">تعديل الملاحظة</h2><div class="note-edit-workspace"><section class="note-edit-verse-column"><h3>الآيات في الملاحظة (${countWord(state.refs.length)})</h3><ul class="note-modal-verses">${selected||'<li class="mute">لا توجد آيات في هذه الملاحظة.</li>'}</ul></section><section class="note-edit-controls-column"><div class="search-card"><h3>ابحث عن آية لإضافتها</h3><div class="notewrap"><label>كلمات من الآية<input id="noteEditQuery" value="${esc(state.q)}" autocomplete="off" placeholder="اكتب كلمات من الآية"></label><button type="button" class="main" id="noteEditSearch">ابحث</button></div>${results}</div><div class="note-compose"><label>تعديل الملاحظة<textarea id="noteEditText" style="font-size:19px;line-height:1.8;min-height:130px">${esc(state.text)}</textarea></label><div class="row"><button type="button" class="main" id="noteEditSave">احفظ التعديل</button></div></div></section></div>`);
+      document.body.classList.add('notebook-screen');
+      $('noteEditCancel').onclick=()=>{noteEditSession=null;notesView(true);};
+      $('noteEditSearch').onclick=()=>{state.q=$('noteEditQuery').value.trim();state.res=searchQuran(state.q);state.text=$('noteEditText').value;notesView(true);};
+      $('noteEditQuery').oninput=()=>{state.q=$('noteEditQuery').value;}; $('noteEditQuery').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('noteEditSearch').click();}};
+      $('noteEditText').oninput=()=>{state.text=$('noteEditText').value;};
+      app.querySelectorAll('[data-highlight-word][data-highlight-mode="edit"]').forEach(word=>{const toggle=()=>{const ref=word.dataset.highlightRef,index=+word.dataset.highlightIndex,marks=state.marks[ref]||[];state.marks[ref]=marks.includes(index)?marks.filter(x=>x!==index):[...marks,index];state.text=$('noteEditText').value;app.querySelectorAll('[data-highlight-word][data-highlight-mode="edit"]').forEach(x=>{if(x.dataset.highlightRef===ref&&+x.dataset.highlightIndex===index){const on=state.marks[ref].includes(index);x.classList.toggle('is-highlighted',on);x.setAttribute('aria-pressed',String(on));}});};word.onclick=e=>{e.preventDefault();e.stopPropagation();toggle();};word.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();toggle();}};});
+      app.querySelectorAll('[data-edit-add]').forEach(b=>b.onclick=()=>{const ref=b.dataset.editAdd;if(state.refs.includes(ref)){state.refs=state.refs.filter(x=>x!==ref);delete state.marks[ref];}else state.refs.push(ref);state.text=$('noteEditText').value;notesView(true);});
+      app.querySelectorAll('[data-edit-remove]').forEach(b=>b.onclick=()=>{state.refs=state.refs.filter(x=>x!==b.dataset.editRemove);state.text=$('noteEditText').value;notesView(true);});
+      $('noteEditSave').onclick=async()=>{const latest=notes.get(state.id);if(!latest)return;const updated={...latest,refs:sortRefs(state.refs),marks:state.marks,text:$('noteEditText').value.trim(),upd:Date.now(),local:true};notes.set(state.id,updated);saveNotes();await ready;await pushNote(state.id,updated);noteEditSession=null;notesView(true);};
+      return;
+    }
+    const allNotes = [...notes].sort((p,q)=>(p[1].at||0)-(q[1].at||0));
+    const belongsToJuz = v => noteJuzShown !== null && (!noteJuzShown || (v.refs||[]).some(ref => { const a=ayahBy(ref); return a && a[7]===noteJuzShown; }));
+    const inJuzNotes = allNotes.filter(([,v])=>belongsToJuz(v));
+    const noteSuras=[...new Set(inJuzNotes.flatMap(([,v])=>(v.refs||[]).map(ayahBy).filter(Boolean).map(a=>a[0])))].sort((a,b)=>a-b);
+    if(noteSuraShown && !noteSuras.includes(noteSuraShown)) noteSuraShown=0;
+    const list = inJuzNotes.filter(([,v])=>!noteSuraShown || (v.refs||[]).some(ref=>ayahBy(ref)?.[0]===noteSuraShown));
+    const PER=8, pages=Math.max(1,Math.ceil(list.length/PER)); notePage=Math.min(notePage,pages-1);
+    const shown=list.slice(notePage*PER,(notePage+1)*PER);
+    const num=new Map(allNotes.map(([k],i)=>[k,i+1]));
+    const pager=pages>1?`<div class="row pager"><button class="nav" data-np="-1" ${notePage?'':'disabled'}>→ السابقة</button><span class="mute">صفحة ${ar(notePage+1)} من ${ar(pages)}</span><button class="nav" data-np="1" ${notePage<pages-1?'':'disabled'}>التالية ←</button></div>`:'';
+    const noteCards=shown.map(([k,v])=>{const no=num.get(k),hue=(no*47)%360,t=(v.text||'').trim();return `<button type="button" class="nc note-open-card" data-note-open="${k}" style="--h:${hue}"><span class="nno">${ar(no)}</span><span class="ntt">${t?esc(t):'ملاحظة على آية'}</span><span class="ncnt">${countWord(v.refs.length)}</span><span class="note-open-arrow" aria-hidden="true">←</span></button>`;}).join('');
+    const juzOptions=`<option value="" disabled ${noteJuzShown===null?'selected':''}>اختر الجزء</option><option value="0">كل الأجزاء</option>${Array.from({length:30},(_,i)=>`<option value="${i+1}">الجزء ${ar(i+1)}</option>`).join('')}`;
+    const hits=nsq.res?nsq.res.hits.slice(0,30):[];
+    const searchResults=nsq.res?`<p class="mute">${nsq.res.hits.length?`عُثر على ${countWord(nsq.res.hits.length)}.`:'لم يُعثر على آية مطابقة.'}</p><ul class="book">${hits.map(a=>{const ref=`${a[0]}:${a[1]}`,added=nb.refs.includes(ref);return `<li><button type="button" class="resbtn note-result${added?' is-added':''}" data-note-add-ref="${ref}" aria-pressed="${added}"><b>سورة ${name(a[0])}، الآية ${ar(a[1])}${added?' · أُضيفت ✓':''}</b><span class="mushaf sm">${added?noteMarkedText(a,nb.marks[ref]||[],ref,'new'):(nsq.res.ws?hl(a,nsq.res.ws):esc(wordsOf(a).join(' ')))}</span></button></li>`;}).join('')}${nsq.res.hits.length>hits.length?'<div class="row"><button type="button" class="alt" id="nSearchMore">اعرض مزيدًا من الآيات</button></div>':''}</ul>`:'';
+    h(`<button type="button" class="book-back" id="bookBack" aria-label="رجوع">←</button><h2>دفتر ملاحظاتي</h2>
+      <div class="book-columns notes-columns">
+        <section class="book-column notes-list-column"><label class="book-filter">اختر الجزء<select id="nJuz">${juzOptions}</select></label>${noteJuzShown===null?'':`<label class="book-filter">اختر السورة<select id="noteSura"><option value="0">كل السور</option>${noteSuras.map(s=>`<option value="${s}">سورة ${name(s)}</option>`).join('')}</select></label>`}${noteJuzShown===null?'':`<h2>ملاحظات الجزء (${ar(list.length)})</h2>${list.length?pager:'<p class="mute">لا توجد ملاحظات في هذا الجزء أو السورة.</p>'}<div class="ncs">${noteCards}</div>${list.length?pager:''}`}</section>
+        <section class="book-column note-editor-column"><div class="search-card"><h2>ابحث عن آية لإضافتها إلى ملاحظتك</h2><div class="notewrap"><label>كلمات من الآية<input id="nSearchQ" autocomplete="off" placeholder="اكتب كلمات من الآية"></label><button type="button" class="main" id="nSearchGo">ابحث</button></div><p class="mute" id="nSearchMsg" role="status"></p><div id="nSearchResults">${searchResults}</div></div>${nb.refs.length?`<div class="note-compose"><h2>${nb.id?'تعديل الملاحظة':'اكتب ملاحظتك'}</h2><p class="mute">تم اختيار ${countWord(nb.refs.length)}. اضغط على الآيات لإضافتها أو إزالتها، ثم اضغط على الكلمات داخل الآية لإبرازها.</p><label>ملاحظتك<textarea id="nText" placeholder="يمكنك تركها فارغة إن أردت" style="font-size:20px;line-height:1.9;min-height:110px"></textarea></label><p class="mute" id="nMsg" role="status"></p><div class="row"><button class="main" id="nSave">${nb.id?'احفظ التعديل':'احفظ الملاحظة'}</button></div></div>`:''}
+
+        </section>
+      </div>`);
+    document.body.classList.add('notebook-screen');
+    $('nJuz').value=noteJuzShown===null?'':String(noteJuzShown); $('nJuz').onchange=()=>{noteJuzShown=$('nJuz').value===''?null:+$('nJuz').value;noteSuraShown=0;notePage=0;notesView(true);};
+    if($('noteSura')){$('noteSura').value=String(noteSuraShown);$('noteSura').onchange=()=>{noteSuraShown=+$('noteSura').value;notePage=0;notesView(true);};}
+    if($('nText')){$('nText').value=nb.text; $('nText').oninput=()=>{nb.text=$('nText').value;};}
+    $('nSearchQ').value=nsq.q;
+    const msg=t=>{$('nMsg').textContent=t;};
+    $('nSearchQ').oninput=()=>{nsq.q=$('nSearchQ').value;};
+    $('nSearchGo').onclick=()=>{nsq.q=$('nSearchQ').value.trim();nsq.more=30;nsq.res=searchQuran(nsq.q);$('nSearchMsg').textContent=nsq.res?'':'أدخل كلمتين على الأقل للبحث.';notesView(true);};
+    app.querySelectorAll('[data-highlight-word][data-highlight-mode="new"]').forEach(word=>{const toggle=()=>{const ref=word.dataset.highlightRef,index=+word.dataset.highlightIndex,marks=nb.marks[ref]||[];nb.marks[ref]=marks.includes(index)?marks.filter(x=>x!==index):[...marks,index];nb.text=$('nText')?.value||nb.text;app.querySelectorAll('[data-highlight-word][data-highlight-mode="new"]').forEach(x=>{if(x.dataset.highlightRef===ref&&+x.dataset.highlightIndex===index){const on=nb.marks[ref].includes(index);x.classList.toggle('is-highlighted',on);x.setAttribute('aria-pressed',String(on));}});};word.onclick=e=>{e.preventDefault();e.stopPropagation();toggle();};word.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();toggle();}};});
+    app.querySelectorAll('[data-note-add-ref]').forEach(b=>{b.onclick=()=>{const ref=b.dataset.noteAddRef;if(nb.refs.includes(ref)){nb.refs=nb.refs.filter(x=>x!==ref);delete nb.marks[ref];}else nb.refs.push(ref);notesView(true);};});
+    if($('nSearchMore'))$('nSearchMore').onclick=()=>{nsq.more+=30;notesView(true);};
+    on('bookBack',setup);
+    const closeNoteModal=()=>document.querySelector('[data-note-modal]')?.remove();
+    const renderNoteModal=(k,editing=false,query='',result=null,editRefs=null,editText=null)=>{
+      const v=notes.get(k);if(!v)return;
+      const selected=editRefs||[...(v.refs||[])],text=editText===null?(v.text||''):editText;
+      let modal=document.querySelector('[data-note-modal]');
+      if(!modal){document.body.insertAdjacentHTML('beforeend','<div class="note-modal-backdrop" data-note-modal><section class="note-modal" role="dialog" aria-modal="true" aria-labelledby="noteModalTitle"></section></div>');modal=document.querySelector('[data-note-modal]');}
+      const refs=selected.map(r=>{const a=ayahBy(r);return a?`<li><p class="mushaf sm">${noteMarkedText(a,v.marks?.[r]||[])}</p><p class="mute">سورة ${name(a[0])}، الآية ${ar(a[1])}</p>${editing?`<button type="button" class="danger" data-modal-remove-ref="${r}">إزالة الآية</button>`:`<button type="button" class="alt" data-modal-open="${r}">افتحها في المصحف</button>`}</li>`:'';}).join('');
+      const found=result?`<p class="mute">${result.hits.length?`عُثر على ${countWord(result.hits.length)}.`:'لم يُعثر على آية مطابقة.'}</p><ul class="book">${result.hits.slice(0,30).map(a=>{const ref=`${a[0]}:${a[1]}`,added=selected.includes(ref);return `<li><button type="button" class="resbtn note-result${added?' is-added':''}" data-modal-add-ref="${ref}" aria-pressed="${added}"><b>سورة ${name(a[0])}، الآية ${ar(a[1])}${added?' · أُضيفت ✓':''}</b><span class="mushaf sm">${result.ws?hl(a,result.ws):esc(wordsOf(a).join(' '))}</span></button></li>`;}).join('')}${result.hits.length>30?`<p class="mute">تظهر أول ٣٠ نتيجة.</p>`:''}</ul>`:'';
+      modal.innerHTML=`<button type="button" class="note-modal-close" aria-label="إغلاق">×</button>${editing?`<h2 id="noteModalTitle">تعديل الملاحظة</h2><div class="note-edit-layout"><section class="note-edit-search"><h3>ابحث عن آية لإضافتها</h3><div class="notewrap"><label>كلمات من الآية<input id="modalNoteQuery" value="${esc(query)}" autocomplete="off" placeholder="اكتب كلمات من الآية"></label><button type="button" class="main" data-modal-search>ابحث</button></div>${found}</section><section class="note-edit-verses"><h3>الآيات المضافة (${countWord(selected.length)})</h3><ul class="note-modal-verses">${refs||'<li class="mute">لم تُضف آيات بعد.</li>'}</ul></section></div><label class="note-edit-text-label">تعديل الملاحظة<textarea id="modalNoteText" style="font-size:19px;line-height:1.8;min-height:100px">${esc(text)}</textarea></label><div class="row note-modal-actions"><button type="button" class="main" data-modal-save>احفظ التعديل</button><button type="button" class="alt" data-modal-cancel-edit>إلغاء التعديل</button></div>`:`<h2 id="noteModalTitle">${esc(text.trim()||'ملاحظة على آية')}</h2><ul class="note-modal-verses">${refs}</ul><div class="row note-modal-actions"><button type="button" class="nav" data-modal-edit>عدّل</button><button type="button" class="danger" data-modal-delete>حذف</button></div>`}`;
+      modal.onclick=async e=>{
+        if(e.target===modal||e.target.closest('.note-modal-close')){closeNoteModal();return;}
+        const open=e.target.closest('[data-modal-open]');if(open){const ref=open.dataset.modalOpen;closeNoteModal();mushafView({ref});return;}
+        if(e.target.closest('[data-modal-edit]')){noteEditSession={id:k,refs:[...(v.refs||[])],marks:JSON.parse(JSON.stringify(v.marks||{})),text:v.text||'',q:'',res:null};closeNoteModal();notesView(true);return;}
+        if(e.target.closest('[data-modal-cancel-edit]')){renderNoteModal(k,false);return;}
+        if(e.target.closest('[data-modal-search]')){const q=modal.querySelector('#modalNoteQuery').value.trim(),res=searchQuran(q);renderNoteModal(k,true,q,res,[...selected],modal.querySelector('#modalNoteText').value);return;}
+        const add=e.target.closest('[data-modal-add-ref]');if(add){const ref=add.dataset.modalAddRef,next=selected.includes(ref)?selected.filter(x=>x!==ref):[...selected,ref];renderNoteModal(k,true,modal.querySelector('#modalNoteQuery').value,result,next,modal.querySelector('#modalNoteText').value);return;}
+        const remove=e.target.closest('[data-modal-remove-ref]');if(remove){renderNoteModal(k,true,query,result,selected.filter(x=>x!==remove.dataset.modalRemoveRef),modal.querySelector('#modalNoteText').value);return;}
+        if(e.target.closest('[data-modal-save]')){const updated={...v,refs:[...selected],text:modal.querySelector('#modalNoteText').value.trim(),upd:Date.now(),local:true};notes.set(k,updated);saveNotes();await ready;await pushNote(k,updated);const card=app.querySelector(`[data-note-open="${k}"] .ntt`);if(card)card.textContent=updated.text||'ملاحظة على آية';renderNoteModal(k,false);return;}
+        if(e.target.closest('[data-modal-delete]')){if(!window.confirm('هل تريد حذف هذه الملاحظة؟'))return;const ok=await removeNote(k);if(ok){closeNoteModal();notesView(true);}return;}
       };
-    });
+    };
+    const openNoteModal=k=>renderNoteModal(k,false);
+    app.querySelectorAll('[data-note-open]').forEach(b=>b.onclick=()=>openNoteModal(b.dataset.noteOpen));
+    if($('nSave'))$('nSave').onclick=async()=>{
+      if(!nb.refs.length){const status=$('nMsg');if(status)status.textContent='اختر آية واحدة على الأقل قبل حفظ الملاحظة.';return;}
+      const button=$('nSave'),text=$('nText').value.trim(),k=nb.id||'n'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),old=notes.get(k);
+      const v={refs:sortRefs(nb.refs),marks:nb.marks,text,at:old?old.at:Date.now(),upd:Date.now(),local:true};
+      notes.set(k,v);saveNotes();button.disabled=true;button.textContent='جارٍ الحفظ…';
+      await ready;await pushNote(k,v);
+      nb={id:null,refs:[],marks:{},text:''};nsq={q:'',res:null,more:30};noteJuzShown=0;noteSuraShown=0;notePage=0;notesView();
+    };
+    app.querySelectorAll('[data-np]').forEach(b=>{b.onclick=()=>{notePage+=+b.dataset.np;notesView(true);window.scrollTo(0,0);};});
   }
 
   function setupSiteMenu() {
@@ -687,51 +688,72 @@
       <p class="mute" id="info" hidden></p>
       <label>طريقة التلاوة<select id="tash"><option value="" selected disabled>اختر طريقة التلاوة</option><option value="1">بالضبط (الحروف وتشكيل الكلمات)</option><option value="0">بدون الضبط (الكلمات فقط)</option></select></label>
       <label>شكل التلاوة<select id="view"><option value="" selected disabled>اختر مقدار التلاوة</option><option value="0">بمقدار آية</option><option value="1">بمقدار صفحة</option></select></label>
-      <label>الكم<select id="mode"><option value="" selected disabled>اختر كم التلاوة</option><option value="all">السورة كاملة</option><option value="one">صفحة واحدة</option><option value="range">من صفحة إلى صفحة</option></select></label>
-      <label id="fromBox" hidden>الصفحة<select id="from"><option value="">اختر الصفحة</option></select></label>
-      <label id="toBox" hidden>إلى صفحة<select id="to"><option value="">اختر صفحة النهاية</option></select></label>
+      <label>الكم<select id="mode"><option value="" selected disabled>اختر كم التلاوة</option><option value="all">السورة كاملة</option><option value="one">صفحة واحدة</option><option value="range">من صفحة إلى صفحة</option><option value="ayahRange">من آية إلى آية</option></select></label>
+      <div class="range-fields" id="rangeFields" hidden>
+        <label id="fromBox" hidden>من صفحة<select id="from"><option value="">اختر صفحة البداية</option></select></label>
+        <label id="toBox" hidden>إلى صفحة<select id="to"><option value="">اختر صفحة النهاية</option></select></label>
+      </div>
       <div class="row"><button class="main" id="go">ابدأ التلاوة</button></div>`);
     $('app').querySelector('section').classList.add('setup-panel');
     document.body.classList.add('setup-screen');
     onBook = () => {};
+    let optionKind = '', pageOptions = '', ayahOptions = '';
     const sync = () => {
-      const m = $('mode').value;
-      $('fromBox').hidden = m !== 'one' && m !== 'range';
-      $('toBox').hidden = m !== 'range';
-      $('fromBox').firstChild.textContent = m === 'one' ? 'الصفحة' : 'من صفحة';
-      if ($('from').value !== '' && $('to').value !== '' && +$('to').value < +$('from').value) $('to').value = '';
+      const mode = $('mode').value, kind = mode === 'ayahRange' ? 'ayah' : 'page';
+      const needsFrom = mode === 'one' || mode === 'range' || mode === 'ayahRange';
+      const needsTo = mode === 'range' || mode === 'ayahRange';
+      $('fromBox').hidden = !needsFrom; $('toBox').hidden = !needsTo; $('rangeFields').hidden = !needsFrom;
+      $('fromBox').firstChild.textContent = mode === 'one' ? 'الصفحة' : mode === 'ayahRange' ? 'من الآية' : 'من صفحة';
+      $('toBox').firstChild.textContent = mode === 'ayahRange' ? 'إلى الآية' : 'إلى صفحة';
+      if (kind !== optionKind) {
+        $('from').innerHTML = kind === 'ayah' ? ayahOptions : pageOptions;
+        $('to').innerHTML = kind === 'ayah' ? ayahOptions : pageOptions;
+        optionKind = kind;
+      }
+      if (needsTo) {
+        const startValue = $('from').value, endValue = $('to').value;
+        const options = kind === 'ayah' ? ayahOptions : pageOptions;
+        const values = [...options.matchAll(/<option value="(\d+)"/g)].map(m => +m[1]);
+        const allowed = values.filter(v => startValue === '' || v >= +startValue);
+        const placeholder = kind === 'ayah' ? '<option value="">اختر آية النهاية</option>' : '<option value="">اختر صفحة النهاية</option>';
+        const labels = kind === 'ayah' ? ayahOptions : pageOptions;
+        const filtered = allowed.map(v => { const match = labels.match(new RegExp(`<option value="${v}">.*?</option>`)); return match ? match[0] : ''; }).join('');
+        $('to').innerHTML = placeholder + filtered;
+        if (endValue !== '' && allowed.includes(+endValue)) $('to').value = endValue;
+      }
     };
     const fill = () => {
       const s = +$('sura').value;
       if (!s) {
         $('info').textContent = ''; $('info').hidden = true;
-        $('from').innerHTML = '<option value="">اختر الصفحة</option>';
-        $('to').innerHTML = '<option value="">اختر صفحة النهاية</option>';
-        sync(); return;
+        pageOptions = '<option value="">اختر صفحة البداية</option>';
+        ayahOptions = '<option value="">اختر آية البداية</option>';
+        optionKind = ''; sync(); return;
       }
-      const p = pagesOf(s);
+      const p = pagesOf(s), ayat = suraAyat(s);
       $('info').textContent = `عدد صفحاتها: ${ar(p.length)} (في المصحف من ${ar(p[0])} إلى ${ar(p[p.length - 1])})`;
       $('info').hidden = false;
-      const opts = p.map((n, i) => `<option value="${i}">الصفحة ${ar(i + 1)} من السورة (رقم ${ar(n)} في المصحف)</option>`).join('');
-      $('from').innerHTML = '<option value="">اختر الصفحة</option>' + opts;
-      $('to').innerHTML = '<option value="">اختر صفحة النهاية</option>' + opts;
-      sync();
+      pageOptions = '<option value="">اختر صفحة البداية</option>' + p.map((n, i) => `<option value="${i}">الصفحة ${ar(i + 1)} من السورة (رقم ${ar(n)} في المصحف)</option>`).join('');
+      ayahOptions = '<option value="">اختر آية البداية</option>' + ayat.map(a => `<option value="${a[1]}">الآية ${ar(a[1])}</option>`).join('');
+      optionKind = ''; sync();
     };
-    $('sura').onchange = fill; $('mode').onchange = sync; $('from').onchange = sync; $('to').onchange = sync;
+    $('sura').onchange = fill; $('mode').onchange = () => { $('from').value = ''; $('to').value = ''; optionKind = ''; sync(); }; $('from').onchange = sync; $('to').onchange = sync;
     on('go', () => {
       const s = +$('sura').value, mode = $('mode').value, tashMode = $('tash').value, viewMode = $('view').value;
       if (!s) { $('sura').focus(); return; }
       if (!tashMode) { $('tash').focus(); return; }
       if (!viewMode) { $('view').focus(); return; }
       if (!mode) { $('mode').focus(); return; }
-      if ((mode === 'one' || mode === 'range') && $('from').value === '') { $('from').focus(); return; }
-      if (mode === 'range' && $('to').value === '') { $('to').focus(); return; }
-      const p = pagesOf(s), a = mode === 'all' ? 0 : +$('from').value, b = mode === 'all' ? p.length - 1 : mode === 'one' ? a : +$('to').value;
+      if ((mode === 'one' || mode === 'range' || mode === 'ayahRange') && $('from').value === '') { $('from').focus(); return; }
+      if ((mode === 'range' || mode === 'ayahRange') && $('to').value === '') { $('to').focus(); return; }
+      const p = pagesOf(s);
+      const ayahRange = mode === 'ayahRange' ? suraAyat(s).filter(a => a[1] >= +$('from').value && a[1] <= +$('to').value) : null;
+      const selectedPages = ayahRange ? [...new Set(ayahRange.map(a => a[2]))] : p.slice(mode === 'all' ? 0 : +$('from').value, mode === 'all' ? p.length : mode === 'one' ? +$('from').value + 1 : +$('to').value + 1);
       store.set({ ...store.get(), sura: s });
       const tashkeel = tashMode === '1', voice = false, whole = viewMode === '1';
       store.set({ ...store.get(), tash: tashkeel, voice, whole });
-      session = { s, all: p, pages: p.slice(a, b + 1), pi: 0, first: 0, total: 0, review: [], errors: [], forgot: [], results: new Map(), tashkeel, voice, whole };
-      session.list = suraAyat(s).filter(ayah => ayah[2] === session.pages[0]);
+      session = { s, all: p, pages: selectedPages, ayahRange, pi: 0, first: 0, total: 0, review: [], errors: [], forgot: [], results: new Map(), tashkeel, voice, whole };
+      session.list = sessionPageAyat(session, session.pages[0]);
       session.ai = 0;
       if (whole) pageWhole(); else recite();
     });
@@ -802,8 +824,8 @@
     const doneSt = a => { if (!x.sts.has(a)) { x.sts.set(a, { tried: false, solved: false }); x.total++; } return x.sts.get(a); };
     x.sts = x.sts || new Map(); x.seen = x.seen || []; x.results = x.results || new Map();
     on('tafBtn', () => mountTafsir(s + ':' + $('tafSel').value, $('tafBox'), true));
-    if ($('prevP')) on('prevP', () => { x.pi--; const page = x.pages[x.pi]; x.list = suraAyat(x.s).filter(ayah => ayah[2] === page); x.ai = 0; pageWhole(); });
-    on('nextP', () => { if (x.pi + 1 < x.pages.length) { x.pi++; const page = x.pages[x.pi]; x.list = suraAyat(x.s).filter(ayah => ayah[2] === page); x.ai = 0; pageWhole(); } else summary(); });
+    if ($('prevP')) on('prevP', () => { x.pi--; const page = x.pages[x.pi]; x.list = sessionPageAyat(x, page); x.ai = 0; pageWhole(); });
+    on('nextP', () => { if (x.pi + 1 < x.pages.length) { x.pi++; const page = x.pages[x.pi]; x.list = sessionPageAyat(x, page); x.ai = 0; pageWhole(); } else summary(); });
     on('quit', () => summary());
     on('check', () => {
       if (!t.value.trim()) { $('out').textContent = 'أدخل نص الصفحة أولًا.'; return; }
@@ -840,7 +862,7 @@
         const g = segOf(its), st = x.sts.get(m.a);
         if (!bad.length) {
           okSet.add(k); st.solved = true; verdict();
-          li.className = 'good'; li.innerHTML = `<p class="verdict-success">أحسنت، بارك الله عليك.</p><p class="mushaf sm">${g.seg}</p><div class="row verse-save-actions"><button type="button" class="alt" data-pick-error>إضافة إلى دفتر أخطائي</button><button type="button" class="alt" data-pick-note>إضافة إلى دفتر ملاحظاتي</button></div>`; li.querySelector('[data-pick-error]').onclick = () => openAyahSelector(s,n); li.querySelector('[data-pick-note]').onclick = () => openAyahSelector(s,n); return;
+          li.className = 'good'; li.innerHTML = `<p class="verdict-success">أحسنت، بارك الله عليك.</p><p class="mushaf sm">${g.seg}</p><div class="row verse-save-actions"><button type="button" class="alt" data-pick-error>إضافة إلى دفتر أخطائي</button><button type="button" class="alt" data-pick-note>إضافة إلى دفتر ملاحظاتي</button></div>`; li.querySelector('[data-pick-error]').onclick = () => openAyahSelector(s,n,'errors'); li.querySelector('[data-pick-note]').onclick = () => openAyahOptions(`${s}:${n}`); return;
         }
         li.className = 'bad';
         li.innerHTML = `<span class="tag wrong">تحتاج إلى مراجعة</span><span class="mute">الآية رقم ${ar(n)} في الصفحة</span>
@@ -849,8 +871,8 @@
           <div class="row"><button type="button" class="main" data-fx>صحّح هذه الآية</button><button type="button" class="hint" data-ans>أظهر الإجابة</button></div>
           <p class="mute fxmsg" role="status"></p><div class="reveal"></div><div class="row verse-save-actions"><button type="button" class="alt" data-pick-error>إضافة إلى دفتر أخطائي</button><button type="button" class="alt" data-pick-note>إضافة إلى دفتر ملاحظاتي</button></div>`;
         const ta = li.querySelector('.fix'); ta.value = g.typed.join(' ');
-        li.querySelector('[data-pick-error]').onclick = () => openAyahSelector(s,n);
-        li.querySelector('[data-pick-note]').onclick = () => openAyahSelector(s,n);
+        li.querySelector('[data-pick-error]').onclick = () => openAyahSelector(s,n,'errors');
+        li.querySelector('[data-pick-note]').onclick = () => openAyahOptions(`${s}:${n}`);
         li.querySelector('[data-fx]').onclick = () => {
           if (!ta.value.trim()) { li.querySelector('.fxmsg').textContent = 'أدخل نص الآية أولًا.'; return; }
           const r2 = Tasmee.check(s, n, simple, alts, ta.value, uthm, umm, { noTashkeel: !withT });
@@ -883,7 +905,7 @@
   function askCount() {
     stopDict();
     const x = session, page = x.pages[x.pi];
-    x.list = suraAyat(x.s).filter(a => a[2] === page); x.ai = 0;
+    x.list = sessionPageAyat(x, page); x.ai = 0;
     h(`<p class="mute">سورة ${name(x.s)}، الصفحة ${ar(x.all.indexOf(page) + 1)} منها (رقم ${ar(page)} في المصحف)</p>
       <h2>كم آية من السورة في هذه الصفحة؟</h2>
       <form id="f"><label>عدد الآيات<input id="count" inputmode="numeric" autocomplete="off"></label>
@@ -975,7 +997,7 @@
     document.body.classList.add('recitation-screen');
     app.querySelector('section').classList.add('recite-panel');
     const t = $('t'); t.value = keep;
-    on('saveNote', () => openAyahSelector(s, n));
+    on('saveNote', () => openAyahOptions(`${s}:${n}`));
     on('tAyah', () => recite(true, ''));
     on('tWord', () => {
       t.value = '';
@@ -1097,8 +1119,8 @@
       };
       const paintFull = html => {
         $('out').innerHTML = html;
-        if ($('saveVerseError')) $('saveVerseError').onclick = () => openAyahSelector(s, n);
-        if ($('saveVerseNote')) $('saveVerseNote').onclick = () => openAyahSelector(s, n);
+        if ($('saveVerseError')) $('saveVerseError').onclick = () => openAyahSelector(s, n, 'errors');
+        if ($('saveVerseNote')) $('saveVerseNote').onclick = () => openAyahOptions(`${s}:${n}`);
         if ($('mistakeCheck')) $('mistakeCheck').onclick = openMistakeDialog;
         if ($('ev')) {
           const words = uthmani.split(/\s+/).filter(w => /[ء-يٱ]/.test(w)), chosen = new Set();
@@ -1128,16 +1150,16 @@
     if ($('prev')) on('prev', () => {
       if (!st.tried) { x.sts.delete(a); x.total--; }
       if (x.ai > 0) x.ai--;
-      else { x.pi--; const page = x.pages[x.pi]; x.list = suraAyat(x.s).filter(b => b[2] === page); x.ai = x.list.length - 1; }
+      else { x.pi--; const page = x.pages[x.pi]; x.list = sessionPageAyat(x, page); x.ai = x.list.length - 1; }
       recite();
     });
     on('tafBtn', () => mountTafsir(s + ':' + n, $('tafBox'), true));
-    on('show', () => { st.tried = true; seen(); miss(); forgot(); $('out').innerHTML = `<p class="mushaf">${plain(uthmani)}</p><div class="row verse-save-actions"><button type="button" class="alt" id="showSaveError">إضافة إلى دفتر أخطائي</button><button type="button" class="alt" id="showSaveNote">إضافة إلى دفتر ملاحظاتي</button></div>`; $('showSaveError').onclick = () => openAyahSelector(s,n); $('showSaveNote').onclick = () => openAyahSelector(s,n); mountTafsir(s + ':' + n, $('tafBox'), true); });
+    on('show', () => { st.tried = true; seen(); miss(); forgot(); $('out').innerHTML = `<p class="mushaf">${plain(uthmani)}</p><div class="row verse-save-actions"><button type="button" class="alt" id="showSaveError">إضافة إلى دفتر أخطائي</button><button type="button" class="alt" id="showSaveNote">إضافة إلى دفتر ملاحظاتي</button></div>`; $('showSaveError').onclick = () => openAyahSelector(s,n,'errors'); $('showSaveNote').onclick = () => openAyahOptions(`${s}:${n}`); mountTafsir(s + ':' + n, $('tafBox'), true); });
     on('next', () => {
       if (!st.solved) miss();
       if (!st.tried) forgot();
       if (++x.ai < x.list.length) recite();
-      else if (++x.pi < x.pages.length) { const page = x.pages[x.pi]; x.list = suraAyat(x.s).filter(ayah => ayah[2] === page); x.ai = 0; if (x.whole) pageWhole(); else recite(); }
+      else if (++x.pi < x.pages.length) { const page = x.pages[x.pi]; x.list = sessionPageAyat(x, page); x.ai = 0; if (x.whole) pageWhole(); else recite(); }
       else summary();
     });
     on('quit', () => { if (!st.tried) x.total--; else if (!st.solved) miss(); summary(); });
@@ -1224,17 +1246,40 @@
       document.querySelector('.session-report-overlay')?.remove();
       const causeText = a => {
         const r = x.results && x.results.get(a);
-        if (!r || !r.causes || !r.causes.length) return 'لم تُسجّل تفاصيل الخطأ.';
-        const labels = { missing: 'كلمات ناقصة', extra: 'كلمات زائدة', wrong: 'كلمات غير صحيحة', tashkeel: 'أخطاء في الضبط' };
-        const found = [...new Set(r.items.map(i => { const label=labels[i.type]; if (!label) return ''; const pos=i.at && i.at.length ? ` (الموضع ${ar(i.at[0]+1)})` : ''; return label + pos; }).filter(Boolean))];
-        return found.length ? found.join('، ') : [...new Set(r.causes.map(c => typeof c === 'string' ? c : labels[c.type] || 'موضع يحتاج إلى مراجعة'))].join('، ');
+        if (!r || !r.items || !r.items.length) return 'لم تُسجّل تفاصيل الخطأ.';
+        const grouped = [];
+        r.items.forEach(item => {
+          const previous = grouped[grouped.length - 1], at = item.at || [];
+          const adjacent = previous && previous.type === item.type && (
+            item.type === 'extra' ||
+            (at.length && previous.at && previous.at.length && at[0] === previous.at[previous.at.length - 1] + 1)
+          );
+          if (adjacent && ['missing', 'extra', 'wrong'].includes(item.type)) {
+            previous.want = [previous.want, item.want].filter(Boolean).join(' ');
+            previous.got = [previous.got, item.got].filter(Boolean).join(' ');
+            previous.at = [...(previous.at || []), ...at];
+          } else grouped.push({ ...item, at: [...at] });
+        });
+        const phrase = value => String(value || '').trim();
+        const term = value => {
+          const text = phrase(value), count = text ? text.split(/\s+/).length : 0;
+          return `${count > 1 ? 'المقطع' : 'الكلمة'} «${text || 'غير محددة'}»`;
+        };
+        const details = grouped.map(i => {
+          if (i.type === 'missing') return `نسيت ${term(i.want)}`;
+          if (i.type === 'extra') return `زِدت ${term(i.got)}`;
+          if (i.type === 'wrong') return `قلت ${term(i.got)} بدلًا من ${term(i.want)}`;
+          if (i.type === 'tashkeel') return `أخطأت في ضبط ${term(i.want || i.got)}`;
+          return '';
+        }).filter(Boolean);
+        return details.length ? [...new Set(details)].join('، ') : 'موضع يحتاج إلى مراجعة.';
       };
       const item = a => {
         const bad = x.errors.includes(a), verse = a[3].replace(/[\s\u00a0]*[٠-٩]+$/u, '').trim();
         return `<article class="report-verse ${bad ? 'bad' : 'good'}" data-ref="${a[0]}:${a[1]}"><p class="report-verse-text mushaf">${verse}<span class="summary-ayah-mark"> ۞${ar(a[1])}</span></p><p class="report-cause">${bad ? esc(causeText(a)) : 'أُتقنت في هذه الجلسة.'}</p><div class="report-select-options"><label><input type="checkbox" data-report-error="${a[0]}:${a[1]}">دفتر أخطائي</label><label><input type="checkbox" data-report-note="${a[0]}:${a[1]}">دفتر ملاحظاتي</label></div></article>`;
       };
       const overlay = document.createElement('div'); overlay.className = 'session-report-overlay';
-      overlay.innerHTML = `<section class="session-report" role="dialog" aria-modal="true" aria-labelledby="reportTitle" tabindex="-1"><div class="report-head"><div><h2 id="reportTitle">ملخص الورد</h2><p class="mute">سورة ${esc(name(x.s))} · ${ar(all.length)} آية</p></div><button type="button" class="report-close" aria-label="إغلاق">×</button></div><div class="report-columns"><div class="report-column"><h3>الآيات المتقنة (${ar(right.length)})</h3>${right.length ? right.map(item).join('') : '<p class="mute">لا توجد آيات متقنة مسجلة بعد.</p>'}</div><div class="report-column"><h3>الآيات التي أخطأت فيها (${ar(wrong.length)})</h3>${wrong.length ? wrong.map(item).join('') : '<p class="mute">لا توجد أخطاء مسجلة.</p>'}</div></div><div class="report-footer"><p id="reportStatus" class="mute" role="status"></p><button type="button" class="main" id="reportAddErrors">إضافة المحدد إلى دفتر أخطائي</button><button type="button" class="alt" id="reportAddNotes">إضافة المحدد إلى دفتر ملاحظاتي</button></div></section>`;
+      overlay.innerHTML = `<section class="session-report" role="dialog" aria-modal="true" aria-labelledby="reportTitle" tabindex="-1"><div class="report-head"><div><h2 id="reportTitle">ملخص الورد</h2><p class="mute">سورة ${esc(name(x.s))} · ${ar(all.length)} آية</p></div><button type="button" class="report-close" aria-label="إغلاق">×</button></div><div class="report-columns"><div class="report-column"><h3>الآيات المتقنة (${ar(right.length)})</h3>${right.length ? right.map(item).join('') : '<p class="mute">لا توجد آيات متقنة مسجلة بعد.</p>'}</div><div class="report-column"><h3>الآيات التي أخطأت فيها (${ar(wrong.length)})</h3>${wrong.length ? wrong.map(item).join('') : '<p class="mute">لا توجد أخطاء مسجلة.</p>'}</div></div></section>`;
       document.body.append(overlay);
       const dialog = overlay.querySelector('.session-report');
       const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); $('sessionReport')?.focus(); };
@@ -1242,20 +1287,14 @@
       overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
       overlay.querySelector('.report-close').onclick = close;
       document.addEventListener('keydown', onKey); dialog.focus();
-      overlay.querySelector('#reportAddErrors').onclick = async () => {
-        const refs = [...overlay.querySelectorAll('input[data-report-error]:checked')].map(c => c.dataset.reportError);
-        const status = overlay.querySelector('#reportStatus');
-        if (!refs.length) { status.textContent = 'حدّد آية واحدة على الأقل من القسم المناسب.'; return; }
-        let count=0;
-        for (const ref of refs) { const [s,n] = ref.split(':').map(Number); if (await addEntry({s,n,type:'ayah'})) count++; }
-        status.textContent = count ? `أُضيفت ${ar(count)} آية إلى دفتر أخطائي.` : 'الآيات المحددة مضافة سابقًا.';
-      };
-      overlay.querySelector('#reportAddNotes').onclick = async () => {
-        const refs = [...new Set([...overlay.querySelectorAll('input[data-report-note]:checked')].map(c => c.dataset.reportNote))];
-        const status = overlay.querySelector('#reportStatus');
-        if (!refs.length) { status.textContent = 'حدّد آية واحدة على الأقل.'; return; }
-        close(); notesView({ id: null, refs, text: '' });
-      };
+      overlay.querySelectorAll('input[data-report-error], input[data-report-note]').forEach(input => {
+        input.addEventListener('change', () => {
+          if (!input.checked) return;
+          const [s, n] = input.dataset[input.hasAttribute('data-report-error') ? 'reportError' : 'reportNote'].split(':').map(Number);
+          if(input.hasAttribute('data-report-error')) openAyahSelector(s,n,'errors'); else openAyahOptions(`${s}:${n}`);
+        });
+      });
+
     });
   }
 
