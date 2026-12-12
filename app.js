@@ -673,15 +673,15 @@
       const WHY = { not_granted: ['الميكروفون مش مسموح للصفحة دي.', true], dismissed: ['سؤال الإذن اتقفل. دوس تاني ووافق.', false], rate_limited: ['الخدمة مشغولة، جرب بعد شوية.', false], upstream_error: ['حصلت مشكلة في الميكروفون أو في تحويل الصوت لكتابة. جرب تاني.', false], unavailable: ['التسجيل الصوتي مش متاح عندك دلوقتي. اكتب الآية بإيدك.', false], hidden: ['التسجيل وقف لأن الصفحة اختفت.', false] };
       const offs = [
         dict.onPartial(e => { if (e.text) say('بنسمعك: ' + e.text); }),
-        dict.onFinal(e => { heard = true; t.value = t.value.trim() ? t.value + e.text : e.text.trimStart(); }),
+        dict.onFinal(e => { heard = true; t.value = t.value.trim() ? t.value + e.text : e.text.trimStart(); say('راجعي النص الذي فرّغه المتصفح وصحّحيه قبل المراجعة؛ قد يخطئ التعرّف الصوتي.'); }),
         dict.onState(e => {
-          mic.textContent = e.state === 'idle' ? 'سمّع بصوتك' : e.state === 'starting' ? 'بنفتح الميكروفون…' : 'وقّف التسجيل';
+          mic.textContent = e.state === 'idle' ? 'اتلُ بصوتك' : e.state === 'starting' ? 'بنفتح الميكروفون…' : 'وقّف التسجيل';
           if (e.state === 'starting') { heard = false; say('بنفتح الميكروفون… لو ظهر سؤال إذن، وافق.'); }
           else if (e.state === 'listening') say('بنسمعك، اتكلم دلوقتي…');
           else if (e.state === 'idle') {
             const w = WHY[e.reason];
             if (w) say(w[0], w[1]);
-            else say(heard ? (withT ? 'اتكتب كلامك فوق من غير تشكيل. ضيف التشكيل بالأزرار وبعدين صحّح.' : 'اتكتب كلامك فوق. راجعه وادوس «صحّح».') : 'ما سمعناش كلام. جرب تاني وقرّب من الميكروفون.');
+            else say(heard ? 'النص المفرّغ ظاهر في الخانة. راجعيه وصحّحيه قبل مراجعة الورد؛ قد يخطئ المتصفح في التعرّف على الكلام.' : 'ما سمعناش كلام. جربي مرة تانية وقرّبي من الميكروفون.');
           }
         })
       ];
@@ -711,7 +711,7 @@
       <textarea id="t" aria-label="اكتب الصفحة" spellcheck="false" autocomplete="off" autocorrect="off" style="min-height:260px"></textarea>
       ${withT ? `<div class="keys">${KEYS.map((k, i) => `<button type="button" data-k="${i}" aria-label="${k[1]}">ـ${k[0]}<small>${k[1]}</small></button>`).join('')}</div>` : ''}
       <div class="row"><button class="main big" id="check">صحّح الصفحة</button></div>
-      <div class="row"><button type="button" class="${x.voice ? 'main' : 'alt'}" id="mic" hidden>سمّع بصوتك</button></div>
+      <div class="row"><button type="button" class="${x.voice ? 'main' : 'alt'}" id="mic" hidden>اتلُ بصوتك</button></div>
       <div class="row"><label style="margin:0;flex:1 1 140px">تفسير آية من الصفحة<select id="tafSel">${list.map(a => `<option value="${a[1]}">الآية ${ar(a[1])}</option>`).join('')}</select></label><button type="button" class="alt" id="tafBtn">فسّرها</button></div>
       <div id="tafBox"></div>
       <div class="row">${x.pi > 0 ? '<button class="nav" id="prevP">→ الصفحة اللي قبلها</button>' : ''}<button class="nav" id="nextP">${x.pi + 1 < x.pages.length ? 'الصفحة اللي بعدها ←' : 'خلّصت'}</button></div>
@@ -872,7 +872,7 @@
           ${voice ? '<p class="recite-guidance">تُتلى الآية بصوتك، ثم راجعيها.</p>' : ''}
           ${n === 1 && s !== 1 && s !== 9 ? '<p class="mute">من غير البسملة.</p>' : ''}
           ${x.mixed ? '<div id="ctx"></div>' : ''}
-          <button type="button" class="recite-mic" id="mic" hidden>ابدئي التلاوة بصوتك</button>
+          <button type="button" class="recite-mic" id="mic" hidden>اتلُ بصوتك</button>
           <label class="recite-input-label" for="t">نص التلاوة</label>
           <textarea id="t" aria-label="اكتبي الآية" spellcheck="false" autocomplete="off" autocorrect="off"></textarea>
           ${withT ? `<div class="keys">${KEYS.map((k, i) => `<button type="button" data-k="${i}" aria-label="${k[1]}">ـ${k[0]}<small>${k[1]}</small></button>`).join('')}</div>` : ''}
