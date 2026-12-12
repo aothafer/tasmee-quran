@@ -998,7 +998,7 @@
       recite();
     });
     on('tafBtn', () => mountTafsir(s + ':' + n, $('tafBox'), true));
-    on('show', () => { st.tried = true; seen(); miss(); forgot(); $('out').innerHTML = full + '<div class="slot"></div>'; addButton($('out').querySelector('.slot'), { s, n, type: 'ayah' }); mountTafsir(s + ':' + n, $('tafBox'), true); });
+    on('show', () => { st.tried = true; seen(); miss(); forgot(); $('out').innerHTML = `<p class="mushaf">${plain(uthmani)}</p><div class="slot"></div>`; addButton($('out').querySelector('.slot'), { s, n, type: 'ayah' }); mountTafsir(s + ':' + n, $('tafBox'), true); });
     on('next', () => {
       if (!st.solved) miss();
       if (!st.tried) forgot();
@@ -1022,7 +1022,7 @@
       <div class="recite-grid">
         <section class="recite-entry">
           <label class="recite-input-label" for="w">الكلمة المختارة</label>
-          <p class="mushaf">${esc(shown)}</p>
+          <p class="mushaf">${esc(plain(shown))}</p>
           <input id="w" aria-label="اكتبي الكلمة بالتشكيل" spellcheck="false" autocomplete="off" autocorrect="off" style="font:30px/2 var(--type);text-align:center">
           <div class="keys">${KEYS.map((k, i) => `<button type="button" data-k="${i}" aria-label="${k[1]}">ـ${k[0]}<small>${k[1]}</small></button>`).join('')}</div>
           <div class="row recite-review-row"><button class="main" id="wc">مراجعة الكلمة</button><button class="alt" id="wb">عودة لاختيار كلمة</button></div>
