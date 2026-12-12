@@ -19,7 +19,7 @@
   const dictReady = (async () => { try { if (window.claude) dict = await claude.use('dictation'); } catch (e) {} })();
   const plain = t => String(t).replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '').replace(/ٱ/g, 'ا');
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-  const LABEL = { wrong: 'كلمة غلط', missing: 'كلمة ناقصة', extra: 'كلمة زيادة', tashkeel: 'غلط في التشكيل', ayah: 'غلطت في الآية كلها', review: 'ضفتها للمراجعة', spelling: 'إملاء بس' };
+  const LABEL = { wrong: 'كلمة غلط', missing: 'كلمة ناقصة', extra: 'كلمة زيادة', tashkeel: 'غلط في التشكيل', ayah: 'غلطت في الآية كلها', review: 'أُضيفت إلى دفتر المراجعة', spelling: 'إملاء بس' };
 
   /* دفتر الغلطات: يتحفظ في حساب المستخدمة، ونسخة على الجهاز للاحتياط */
   const book = new Map();
@@ -87,7 +87,7 @@
     };
     inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); sv.onclick(); } };
     inp.onchange = () => sv.onclick();
-    const paint = () => { if (book.has(k) && wrap.hidden) inp.value = book.get(k).note || ''; wrap.hidden = !book.has(k); b.textContent = book.has(k) ? 'في الدفتر ✓ (دوس للإلغاء)' : m.type === 'review' ? 'ضيف الآية للمراجعة' : m.type === 'ayah' ? 'ضيف الآية كلها لدفتر غلطاتي' : 'ضيفها لدفتر غلطاتي'; b.setAttribute('aria-pressed', book.has(k)); };
+    const paint = () => { if (book.has(k) && wrap.hidden) inp.value = book.get(k).note || ''; wrap.hidden = !book.has(k); b.textContent = book.has(k) ? 'في الدفتر ✓ (دوس للإلغاء)' : m.type === 'review' ? 'أضف الآية لدفتر المراجعة' : m.type === 'ayah' ? 'ضيف الآية كلها لدفتر غلطاتي' : 'ضيفها لدفتر غلطاتي'; b.setAttribute('aria-pressed', book.has(k)); };
     b.onclick = async () => {
       b.disabled = true; note.textContent = '';
       if (book.has(k)) { if (!await remove(k)) note.textContent = ' ما قدرناش نشيلها، جرب تاني.'; }
@@ -114,7 +114,7 @@
     book.delete(k); saveLocal(); return true;
   }
 
-  /* الآية كاملة بالرسم العثماني، والغلط ملوّن وبين قوسين اللي اتكتب */
+  /* يلوّن مواضع الخطأ من دون إحاطة الكلمات بأقواس */
   function marked(uthmani, um, items) {
     const tokens = uthmani.split(/(\s+)/), words = [];
     tokens.forEach((t, i) => { if (/[\u0621-\u064A\u0671]/.test(t)) words.push(i); });
@@ -131,13 +131,13 @@
       });
       if (it.type === 'wrong' || it.type === 'tashkeel' || it.type === 'spelling') state[um[it.at[0]]].typed.push(it.got);
     });
-    const added = w => (extra[w] || []).map(g => ` <span class="wrong">(زيادة: ${esc(g)})</span> `).join('');
+    const added = w => (extra[w] || []).map(g => ` <span class="wrong" aria-label="كلمة زائدة">${esc(g)}</span> `).join('');
     return added(-1) + tokens.map((t, i) => {
       const w = words.indexOf(i);
       if (w < 0) return t;
       const st = state[w];
       if (!st.type) return t + added(w);
-      return `<span class="${st.type}">${t}</span> <span class="typed ${st.type}">(${st.typed.length ? esc(st.typed.join(' ')) : 'ناقصة'})</span>` + added(w);
+      return `<span class="${st.type}">${t}</span>` + added(w);
     }).join('');
   }
 
@@ -164,7 +164,7 @@
         <details><summary>الآيات اللي قبلها</summary>${ctxHtml(ctxAyat(ayahOf(m), 6))}</details>
         <div class="row"><button class="nav" data-act="go">سمّع الآية</button><button class="alt" data-act="note">${m.note ? 'عدّل الملاحظة' : 'ضيف ملاحظة'}</button><button class="danger" data-act="del">شيلها من الدفتر</button></div></li>`;
     };
-    const groups = [['كلمات غلطت فيها', m => !['ayah', 'review'].includes(m.type)], ['آيات غلطت فيها كلها', m => m.type === 'ayah'], ['آيات للمراجعة', m => m.type === 'review']];
+    const groups = [['كلمات غلطت فيها', m => !['ayah', 'review'].includes(m.type)], ['آيات غلطت فيها كلها', m => m.type === 'ayah'], ['آيات في دفتر المراجعة', m => m.type === 'review']];
     const juzOf = m => ayahOf(m)[7];
     const juzList = [...new Set(items.map(([, m]) => juzOf(m)))].sort((p, q) => p - q);
     if (juzShown === null || (juzShown !== 0 && !juzList.includes(juzShown))) juzShown = juzList.length ? juzList[0] : 0;
@@ -609,7 +609,7 @@
     h(`<h2>ما ورد اليوم؟</h2>
       <label>السورة<select id="sura"><option value="" selected disabled>اختر السورة</option>${Q.names.map((n, i) => `<option value="${i + 1}">${ar(i + 1)}. ${n}</option>`).join('')}</select></label>
       <p class="mute" id="info" hidden></p>
-      <label>طريقة التلاوة<select id="tash"><option value="" selected disabled>اختر طريقة التلاوة</option><option value="1">بالضبط (الحروف وتشكيل الكلمات)</option><option value="0">من غير الضبط (الكلمات فقط)</option></select></label>
+      <label>طريقة التلاوة<select id="tash"><option value="" selected disabled>اختر طريقة التلاوة</option><option value="1">بالضبط (الحروف وتشكيل الكلمات)</option><option value="0">بدون الضبط (الكلمات فقط)</option></select></label>
       <label>شكل التلاوة<select id="view"><option value="" selected disabled>اختر مقدار التلاوة</option><option value="0">بمقدار آية</option><option value="1">بمقدار صفحة</option></select></label>
       <label>الكم<select id="mode"><option value="" selected disabled>اختر كم التلاوة</option><option value="all">السورة كاملة</option><option value="one">صفحة واحدة</option><option value="range">من صفحة إلى صفحة</option></select></label>
       <label id="fromBox" hidden>الصفحة<select id="from"><option value="">اختر الصفحة</option></select></label>
@@ -707,7 +707,7 @@
       <h2>${x.voice ? 'سمّع الصفحة كلها بصوتك' : 'اكتب الصفحة كلها'} ${withT ? 'بالتشكيل' : 'من غير تشكيل'}</h2>
       <p class="mute">اكتب الآيات ورا بعض بالترتيب من أول آية، من غير أرقام. هقسّمها وأصحّح كل آية لوحدها.</p>
       ${first === 1 && s !== 1 && s !== 9 ? '<p class="mute">من غير البسملة.</p>' : ''}
-      ${x.voice ? '<p class="mute">الصوت بيتحوّل لكتابة من غير حركات، فالتشكيل مش هيتحاسب هنا.</p>' : withT ? '' : '<p class="mute">التشكيل مش هيتحاسب في الوضع ده.</p>'}
+      ${x.voice ? '<p class="mute">راجعي النص الذي فرّغه المتصفح قبل مراجعته؛ قد يخطئ التعرّف الصوتي.</p>' : ''}
       <textarea id="t" aria-label="اكتب الصفحة" spellcheck="false" autocomplete="off" autocorrect="off" style="min-height:260px"></textarea>
       ${withT ? `<div class="keys">${KEYS.map((k, i) => `<button type="button" data-k="${i}" aria-label="${k[1]}">ـ${k[0]}<small>${k[1]}</small></button>`).join('')}</div>` : ''}
       <div class="row"><button class="main big" id="check">صحّح الصفحة</button></div>
@@ -716,7 +716,9 @@
       <div id="tafBox"></div>
       <div class="row">${x.pi > 0 ? '<button class="nav" id="prevP">→ الصفحة اللي قبلها</button>' : ''}<button class="nav" id="nextP">${x.pi + 1 < x.pages.length ? 'الصفحة اللي بعدها ←' : 'خلّصت'}</button></div>
       <div class="row sep"><button class="danger" id="quit">إنهاء</button></div>
-      <p class="mute" id="dn" role="status"></p><div id="out" style="margin-top:16px"></div>`);
+      <p class="mute" id="dn" role="status"></p><div id="out" class="recite-results" aria-live="polite"></div><p class="recite-footnote">${withT ? 'يُحتسب الضبط في هذا الوضع.' : 'لا يُحتسب الضبط في هذا الوضع.'}</p>`);
+    document.body.classList.add('recitation-screen');
+    app.querySelector('section').classList.add('recite-panel');
     const t = $('t'); t.value = keep || '';
     app.querySelectorAll('[data-k]').forEach(b => { b.onpointerdown = e => e.preventDefault(); b.onclick = () => { t.setRangeText(KEYS[b.dataset.k][0], t.selectionStart, t.selectionEnd, 'end'); t.focus(); }; });
     if (dictOff) { dictOff(); dictOff = null; }
@@ -746,7 +748,7 @@
       const segOf = its => {
         const seg = [], lines = [], typed = []; let p = 0;
         its.forEach(it => {
-          if (it.type === 'missing') { seg.push('<span class="wrong">(؟ كلمة ناقصة)</span>'); lines.push(p ? `في كلمة ناقصة بعد الكلمة رقم ${ar(p)}` : 'في كلمة ناقصة في أول الآية'); return; }
+          if (it.type === 'missing') { seg.push('<span class="missing-slot" aria-label="كلمة ناقصة">····</span>'); lines.push(p ? `في كلمة ناقصة بعد الكلمة رقم ${ar(p)}` : 'في كلمة ناقصة في أول الآية'); return; }
           const ws = it.got ? it.got.split(' ') : [], cls = it.type === 'ok' ? '' : it.type === 'spelling' ? 'spell' : it.type === 'tashkeel' ? 'tashkeel' : 'wrong';
           ws.forEach(w => { typed.push(w); seg.push(cls && cls !== 'spell' ? `<span class="${cls}">${esc(w)}</span>` : esc(w)); });
           if (it.type === 'wrong') lines.push(`الكلمة رقم ${ar(p + 1)}${ws.length > 1 ? ` لحد ${ar(p + ws.length)}` : ''} مش مظبوطة`);
@@ -762,10 +764,10 @@
         const g = segOf(its), st = x.sts.get(m.a);
         if (!bad.length) {
           okSet.add(k); st.solved = true; verdict();
-          li.className = 'good'; li.innerHTML = `<span class="tag ok">صح</span><b>الآية ${ar(n)}</b> اتصحّحت، بارك الله فيك.<p class="mushaf sm">${g.seg}</p>`; return;
+          li.className = 'good'; li.innerHTML = `<p class="verdict-success">أحسنت، بارك الله لك.</p><b>الآية ${ar(n)}</b><p class="mushaf sm">${g.seg}</p>`; return;
         }
         li.className = 'bad';
-        li.innerHTML = `<span class="tag wrong">غلطت فيها</span><span class="mute">(الآية رقم ${ar(n)} في الصفحة)</span>
+        li.innerHTML = `<span class="tag wrong">غلطت فيها</span><span class="mute">الآية رقم ${ar(n)} في الصفحة</span>
           ${none ? '<p class="mute">ما ظهرش منها حاجة مكتوبة.</p>' : `<p class="mute">إنت قلت:</p><p class="mushaf sm">${g.seg}</p><ul>${g.lines.map(l => `<li>${l}</li>`).join('')}</ul>`}
           <label>صحّح الآية هنا<textarea class="fix" style="min-height:84px;font-size:22px" spellcheck="false" autocomplete="off"></textarea></label>
           <div class="row"><button type="button" class="main" data-fx>صحّح الآية دي</button><button type="button" class="hint" data-ans>أظهر الإجابة</button></div>
@@ -794,7 +796,7 @@
         return { k, its, good };
       });
       const goodNums = lis.filter(l => l.good).map(l => ar(meta[l.k].a[1]));
-      $('out').innerHTML = `<p class="verdict" id="sumV"></p>${okSet.size === list.length ? '<p class="verdict ok" style="padding:8px 12px;border-radius:8px">الصفحة كلها صح، بارك الله فيك.</p>' : `<p class="mute">تحت الآيات اللي غلطت فيها، وقدام كل واحدة اللي إنت قلته والغلط متلوّن. صحّحها في الخانة اللي تحتها، أو دوس «أظهر الإجابة».</p>`}<ul class="book" id="rows"></ul>${goodNums.length && goodNums.length < list.length ? `<p class="mute">الآيات الصح: ${goodNums.join('، ')}</p>` : ''}`;
+      $('out').innerHTML = `<p class="verdict" id="sumV"></p>${okSet.size === list.length ? '<p class="verdict ok verdict-success">أحسنت، بارك الله لك.</p>' : `<p class="feedback-instructions">أعد تلاوة الآيات التي تحتاج إلى مراجعة، ثم اضغط «مراجعة وردي». وإن تعذّر عليك تذكّرها، فأظهر الإجابة الصحيحة.</p>`}<ul class="book" id="rows"></ul>${goodNums.length && goodNums.length < list.length ? `<p class="mute">الآيات الصح: ${goodNums.join('، ')}</p>` : ''}`;
       verdict();
       lis.filter(l => !l.good).forEach(l => { const li = document.createElement('li'); $('rows').append(li); draw(li, l.k, l.its); });
     });
@@ -891,7 +893,7 @@
           <div class="row recite-end"><button type="button" class="danger" id="quit">إنهاء التلاوة</button></div>
         </aside>
       </div>
-      ${!withT ? '<p class="recite-footnote">لا يُحتسب الضبط في هذا الوضع.</p>' : ''}`);
+      <p class="recite-footnote">${withT ? 'يُحتسب الضبط في هذا الوضع.' : 'لا يُحتسب الضبط في هذا الوضع.'}</p>`);
     document.body.classList.add('recitation-screen');
     app.querySelector('section').classList.add('recite-panel');
     const t = $('t'); t.value = keep;
@@ -924,39 +926,50 @@
       const spellNote = spell.length ? `<h2>ملاحظات إملائية (مش غلط)</h2><ul>${spell.map(i => `<li>كتبت <b>${esc(i.got)}</b> والإملاء الصحيح <b>${esc(plain(i.want))}</b></li>`).join('')}</ul><p class="mute">الهمزة والتاء المربوطة وأمثالها مقبولة وما بتتحسبش غلط.</p>` : '';
       const none = !r.items.some(i => i.type === 'ok' || i.type === 'tashkeel' || i.type === 'spelling');
       if (none) forgot();
-      /* من غير تشكيل: الآية ما تتعرضش بالتشكيل، والتصحيح بالإملاء العادي، والتشكيل اختياري بعد كده */
-      let parts = simple.trim().split(/\s+/); if (n === 1 && s !== 1 && s !== 9) parts = parts.slice(4);
-      parts = parts.filter(w => /[ء-يٱ]/.test(w));
-      const shownText = withT ? uthmani : parts.map(plain).join(' '), shownUm = withT ? um : parts.map((_, i) => i);
-      const disp = v => withT ? v : plain(v);
       const acts = '';
       const evalHtml = !voice ? '' : `<div id="ev" class="eval"><h2>قيّم تشكيلك</h2><p class="mushaf">${uthmani}</p><p class="mute">دي الآية بتشكيلها. قارنها بنطقك.</p><div class="row"><button type="button" class="main" id="vOk">نطقتها صح</button><button type="button" class="hint" id="vBad">غلطت في كلمة</button></div><div id="vPick" class="pick" hidden></div><div id="vAct" class="row" hidden><button type="button" class="nav" id="vAdd">ضيف الكلمات المختارة للدفتر</button></div><p class="mute" id="vSay" role="status"></p></div>`;
-      const okHtml = `<p class="verdict ok" style="padding:8px 12px;border-radius:8px">صح، بارك الله فيك.</p>${withT ? full : ''}${spellNote}${acts}${evalHtml}`;
-      const detailHtml = `<p class="verdict">محتاج مراجعة: ${ar(bad.length)} ${bad.length > 1 && bad.length < 11 ? 'مواضع' : 'موضع'}</p>
-           <p class="mushaf">${marked(shownText, shownUm, r.items)}</p>
-           <p class="legend"><span class="wrong">كلمة غلط أو ناقصة أو زيادة</span> ${withT ? '<span class="tashkeel">غلط في التشكيل بس</span> ' : ''}<span class="spell">إملاء بس (مش غلط)</span><br><span class="mute">بين القوسين اللي إنت كتبته. ${withT ? 'الرسم العثماني للعرض بس، ومش مطلوب تكتب علاماته. ' : 'الكلمات هنا بالإملاء العادي. '}سبب كل غلطة مكتوب تحت.</span></p>
-           <h2>تفاصيل الغلطات</h2>
-           <ul>${bad.map(i => `<li>${LABEL[i.type]}: ${i.type === 'extra' ? `<b>${esc(i.got)}</b>` : i.type === 'missing' ? `<b>${esc(disp(i.want))}</b>` : `كتبت <b>${esc(i.got)}</b> والصح <b>${esc(disp(i.want))}</b>`}${i.notes ? `<div class="mute">${i.notes.join('<br>')}</div>` : ''}<div class="slot"></div></li>`).join('')}</ul>
-           ${spellNote}<p class="mute">عدّل اللي كتبته ودوس «صحّح» تاني.</p>${acts}${evalHtml}`;
-      /* التلميح: مكان الغلط من غير الإجابة الصح، والإجابة بتظهر بزرار */
-      const hintHtml = (() => {
-        const T = r.typed || [], seg = [], lines = []; let p = 0;
+      const okHtml = `<p class="verdict ok verdict-success">أحسنت، بارك الله لك.</p>${withT ? full : ''}${spellNote}${acts}${evalHtml}`;
+      const hasMissing = r.items.some(i => i.type === 'missing');
+      const hasRedErrors = r.items.some(i => i.type === 'wrong' || i.type === 'extra');
+      const feedbackMarkup = (() => {
+        const spoken = [], aligned = [], details = [];
+        let spokenIndex = 0;
+        const words = value => String(value || '').trim().split(/\s+/).filter(Boolean);
+        const gap = '<span class="missing-slot" aria-label="موضع يحتاج إلى تصحيح">····</span>';
         r.items.forEach(it => {
-          if (it.type === 'missing') { seg.push('<span class="wrong">(؟ كلمة ناقصة)</span>'); lines.push(p ? `في كلمة ناقصة بعد الكلمة رقم ${ar(p)}` : 'في كلمة ناقصة في أول الآية'); return; }
-          const k = it.got ? it.got.split(' ').length : 0;
-          const cls = it.type === 'ok' ? '' : it.type === 'spelling' ? 'spell' : it.type === 'tashkeel' ? 'tashkeel' : 'wrong';
-          for (let q = 0; q < k; q++) seg.push(cls ? `<span class="${cls}">${esc(T[p + q])}</span>` : esc(T[p + q]));
-          if (it.type === 'wrong') lines.push(`الكلمة رقم ${ar(p + 1)}${k > 1 ? ` لحد ${ar(p + k)}` : ''} مش مظبوطة`);
-          if (it.type === 'extra') lines.push(`الكلمة رقم ${ar(p + 1)} زيادة`);
-          if (it.type === 'tashkeel') lines.push(`في غلط في تشكيل الكلمة رقم ${ar(p + 1)}`);
-          p += k;
+          const got = words(it.got), want = words(it.want), pos = ar((it.at && it.at.length ? it.at[0] : 0) + 1);
+          if (it.type === 'missing') {
+            want.forEach(() => aligned.push(gap));
+            details.push(`الكلمة رقم ${pos} ناقصة.`);
+            return;
+          }
+          if (it.type === 'extra') {
+            got.forEach(w => spoken.push(`<span class="wrong">${esc(w)}</span>`));
+            details.push(`كلمة زائدة عند الموضع ${ar(spokenIndex + 1)}.`);
+            spokenIndex += got.length;
+            return;
+          }
+          const cls = it.type === 'wrong' ? 'wrong' : it.type === 'tashkeel' ? 'tashkeel' : it.type === 'spelling' ? 'spell' : '';
+          got.forEach(w => spoken.push(cls ? `<span class="${cls}">${esc(w)}</span>` : esc(w)));
+          if (hasMissing) {
+            if (it.type === 'wrong') want.forEach(() => aligned.push(gap));
+            else got.forEach(w => aligned.push(esc(w)));
+          }
+          if (it.type === 'wrong') details.push(`الكلمة رقم ${pos} غير صحيحة.`);
+          if (it.type === 'tashkeel') details.push(`ضبط الكلمة رقم ${pos} غير صحيح.`);
+          spokenIndex += got.length;
         });
-        return `<p class="verdict">محتاج مراجعة: ${ar(bad.length)} ${bad.length > 1 && bad.length < 11 ? 'مواضع' : 'موضع'}</p>
-          <p class="mushaf sm">${seg.join(' ')}</p>
-          <ul>${lines.map(l => `<li>${l}</li>`).join('')}</ul>
-          <p class="mute">حاول تصلحها وادوس «صحّح» تاني. لو ما عرفتش، دوس «أظهر الإجابة».</p>
-          <div class="row"><button type="button" class="hint" id="ans">أظهر الإجابة</button></div>`;
+        const summary = hasRedErrors ? 'الكلمات المظللة بالأحمر غير صحيحة.' : hasMissing ? 'توجد كلمات ناقصة في المواضع المنقطة.' : 'مواضع الضبط المظللة تحتاج إلى مراجعة.';
+        return `<p class="feedback-summary">${summary}</p>
+          <div class="feedback-line"><p class="feedback-label">النص المنطوق</p><p class="mushaf">${spoken.join(' ')}</p></div>
+          ${hasMissing ? `<div class="feedback-line"><p class="feedback-label">الكلمات الصحيحة في مواضعها</p><p class="mushaf">${aligned.join(' ')}</p><p class="mute feedback-hint">النقاط تشير إلى مواضع تحتاج إلى إكمال أو تصحيح.</p></div>` : ''}
+          <ul class="feedback-details">${details.map((line, i) => `<li>${line}<div class="slot"></div></li>`).join('')}</ul>`;
       })();
+      const detailHtml = `<p class="verdict feedback-title">تحقّق من هذه المواضع</p>${feedbackMarkup}
+        <div class="feedback-answer"><p class="feedback-label">الإجابة الصحيحة</p><p class="mushaf">${plain(uthmani)}</p></div>${spellNote}${acts}${evalHtml}`;
+      const hintHtml = `<p class="verdict feedback-title">تحقّق من هذه المواضع</p>${feedbackMarkup}
+        <p class="feedback-instructions">أعد تلاوة الآية، ثم اضغط «مراجعة وردي». وإن تعذّر عليك تذكّرها، فأظهر الإجابة الصحيحة.</p>
+        <div class="row"><button type="button" class="hint" id="ans">أظهر الإجابة الصحيحة</button></div>${spellNote}${acts}${evalHtml}`;
       const paintFull = html => {
         $('out').innerHTML = html;
         const extraSlot = document.createElement('div');
@@ -1040,7 +1053,7 @@
     on('wc', () => {
       if (!inp.value.trim()) { $('wo').textContent = 'اكتب الكلمة الأول.'; return; }
       const r = Tasmee.checkWord(s, n, simple, idx, inp.value);
-      const verdict = r.status === 'ok' ? '<p class="verdict ok" style="padding:8px 12px;border-radius:8px">التشكيل صح، بارك الله فيك.</p>'
+      const verdict = r.status === 'ok' ? '<p class="verdict-success">أحسنت، بارك الله لك.</p>'
         : r.status === 'wrong' ? '<p class="verdict">الحروف مش مظبوطة.</p>' : '<p class="verdict">في غلط في التشكيل.</p>';
       $('wo').innerHTML = `${verdict}<p class="mushaf">${shown}</p>${(r.notes || []).length ? `<ul>${r.notes.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}<div class="slot"></div>`;
       if (r.status !== 'ok') addButton($('wo').querySelector('.slot'), { s, n, type: r.status === 'wrong' ? 'wrong' : 'tashkeel', want: w.raw, got: inp.value.trim(), notes: r.notes || [] });
