@@ -75,6 +75,7 @@
 
   function addButton(slot, m) {
     const k = keyOf(m), b = document.createElement('button'), note = document.createElement('span');
+    let justAdded = false;
     b.type = 'button'; b.className = 'add'; note.className = 'mute'; note.setAttribute('role', 'status');
     const wrap = document.createElement('div'); wrap.className = 'notewrap'; wrap.hidden = true;
     wrap.innerHTML = '<label>ملاحظة (يمكنك تركها فارغة إن أردت)<input type="text" maxlength="300" placeholder="مثلاً: بخلط بينها وبين آية كذا"></label><button type="button" class="alt">احفظ الملاحظة</button><span class="mute" role="status"></span>';
@@ -87,12 +88,13 @@
     };
     inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); sv.onclick(); } };
     inp.onchange = () => sv.onclick();
-    const paint = () => { if (book.has(k) && wrap.hidden) inp.value = book.get(k).note || ''; wrap.hidden = !book.has(k); b.textContent = book.has(k) ? 'تمت الإضافة' : m.type === 'review' ? 'إضافة الآية إلى دفتر المراجعة' : m.type === 'ayah' ? 'إضافة الآية إلى دفتر أخطائي' : 'إضافة إلى دفتر أخطائي'; b.setAttribute('aria-pressed', book.has(k)); };
+    const paint = () => { if (book.has(k) && wrap.hidden) inp.value = book.get(k).note || ''; wrap.hidden = !book.has(k); b.textContent = book.has(k) ? (justAdded ? 'تمت الإضافة' : 'مضافة سابقًا') : m.type === 'review' ? 'إضافة الآية إلى دفتر المراجعة' : m.type === 'ayah' ? 'إضافة الآية إلى دفتر أخطائي' : 'إضافة إلى دفتر أخطائي'; b.setAttribute('aria-pressed', book.has(k)); };
     b.onclick = async () => {
       b.disabled = true; note.textContent = '';
-      if (book.has(k)) { if (!await remove(k)) note.textContent = ' ما قدرناش نشيلها، جرب تاني.'; }
+      if (book.has(k)) { if (!await remove(k)) note.textContent = ' ما قدرناش نشيلها، جرب تاني.'; else justAdded = false; }
       else {
         const v = { ...m, at: Date.now(), local: true };
+        justAdded = true;
         book.set(k, v); saveLocal(); paint();
         await ready;
         await push(k, v);
@@ -963,22 +965,64 @@
         return `<p class="feedback-summary">${summary}</p>
           <div class="feedback-line"><p class="feedback-label">النص المنطوق</p><p class="mushaf">${spoken.join(' ')}</p></div>
           ${hasMissing ? `<div class="feedback-line"><p class="feedback-label">الكلمات الصحيحة في مواضعها</p><p class="mushaf">${aligned.join(' ')}</p><p class="mute feedback-hint">النقاط تشير إلى مواضع تحتاج إلى إكمال أو تصحيح.</p></div>` : ''}
-          <ul class="feedback-details">${details.map((line, i) => `<li>${line}<div class="slot"></div></li>`).join('')}</ul>`;
+          ${details.length ? `<p class="feedback-details">${ar(details.length)} ${details.length === 1 ? 'موضع يحتاج إلى مراجعة.' : 'مواضع تحتاج إلى مراجعة.'} استخدمي زر «تحقّق من أخطائي» لعرضها واختيار ما يُضاف إلى الدفتر.</p>` : ''}`;
       })();
-      const detailHtml = `<p class="verdict feedback-title">تحقّق من هذه المواضع</p>${feedbackMarkup}
+      const mistakesAction = bad.length ? '<div class="row feedback-actions"><button type="button" class="alt" id="mistakeCheck">تحقّق من أخطائي</button></div>' : '';
+      const detailHtml = `<p class="verdict feedback-title">تحقّق من هذه المواضع</p>${feedbackMarkup}${mistakesAction}
         <div class="feedback-answer"><p class="feedback-label">الإجابة الصحيحة</p><p class="mushaf">${plain(uthmani)}</p></div>${spellNote}${acts}${evalHtml}`;
-      const hintHtml = `<p class="verdict feedback-title">تحقّق من هذه المواضع</p>${feedbackMarkup}
+      const hintHtml = `<p class="verdict feedback-title">تحقّق من هذه المواضع</p>${feedbackMarkup}${mistakesAction}
         <p class="feedback-instructions">أعد تلاوة الآية، ثم اضغط «مراجعة وردي». وإن تعذّر عليك تذكّرها، فأظهر الإجابة الصحيحة.</p>
         <div class="row"><button type="button" class="hint" id="ans">أظهر الإجابة الصحيحة</button></div>${spellNote}${acts}${evalHtml}`;
+      const openMistakeDialog = () => {
+        document.querySelector('.mistake-overlay')?.remove();
+        const labels = { missing: 'كلمة ناقصة', extra: 'كلمة زائدة', wrong: 'كلمة غير صحيحة', tashkeel: 'خطأ في الضبط' };
+        const itemText = i => {
+          const want = plain(i.want || ''), got = plain(i.got || '');
+          if (i.type === 'missing') return `موضع ناقص: ${want || 'كلمة غير مذكورة'}`;
+          if (i.type === 'extra') return `كلمة زائدة: ${got || 'كلمة غير مطابقة'}`;
+          if (i.type === 'wrong') return `كتبت ${got || 'كلمة غير مطابقة'} بدل ${want || 'الكلمة الصحيحة'}`;
+          return `ضبط الكلمة ${want || got || ''} يحتاج إلى مراجعة`;
+        };
+        const overlay = document.createElement('div'); overlay.className = 'mistake-overlay';
+        overlay.innerHTML = `<section class="mistake-dialog" role="dialog" aria-modal="true" aria-labelledby="mistakeTitle" tabindex="-1">
+          <div class="mistake-dialog-head"><h2 id="mistakeTitle">مواضع تحتاج إلى مراجعة</h2><button type="button" class="mistake-close" aria-label="إغلاق">×</button></div>
+          <p class="mute">حددي المواضع التي تريدين حفظها في دفتر أخطائي.</p>
+          <div class="mistake-list">${bad.map((i, idx) => {
+            const entry = { s, n, type: i.type, want: i.want || '', got: i.got || '', notes: i.notes || [] };
+            const saved = book.has(keyOf(entry));
+            return `<label class="mistake-item"><input type="checkbox" data-mistake="${idx}" ${saved ? 'disabled' : ''}><span><small>${esc(labels[i.type] || 'موضع للمراجعة')}</small>${esc(itemText(i))}${saved ? '<em>مضافة سابقًا</em>' : ''}</span></label>`;
+          }).join('')}</div>
+          <div class="mistake-dialog-foot"><p class="mute" role="status" id="mistakeStatus"></p><button type="button" class="main" id="saveMistakes">إضافة المحدد إلى دفتر أخطائي</button></div>
+        </section>`;
+        document.body.append(overlay);
+        const dialog = overlay.querySelector('.mistake-dialog');
+        const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); $('mistakeCheck')?.focus(); };
+        const onKey = e => { if (e.key === 'Escape') close(); };
+        overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+        overlay.querySelector('.mistake-close').onclick = close;
+        document.addEventListener('keydown', onKey);
+        dialog.focus();
+        overlay.querySelector('#saveMistakes').onclick = async e => {
+          const selected = [...overlay.querySelectorAll('input[data-mistake]:checked')].map(c => bad[+c.dataset.mistake]);
+          const status = overlay.querySelector('#mistakeStatus');
+          if (!selected.length) { status.textContent = 'حددي موضعًا واحدًا على الأقل.'; return; }
+          e.currentTarget.disabled = true;
+          let count = 0;
+          for (const i of selected) {
+            const added = await addEntry({ s, n, type: i.type, want: i.want || '', got: i.got || '', notes: i.notes || [] });
+            if (added) count++;
+          }
+          status.textContent = count ? `تمت إضافة ${ar(count)} ${count === 1 ? 'موضع إلى' : 'مواضع إلى'} دفتر أخطائي.` : 'المواضع المحددة مضافة سابقًا.';
+          overlay.querySelectorAll('input[data-mistake]:checked').forEach(c => { c.checked = false; c.disabled = true; c.closest('.mistake-item').querySelector('em')?.remove(); const em = document.createElement('em'); em.textContent = 'مضافة سابقًا'; c.closest('.mistake-item').querySelector('span').append(em); });
+          e.currentTarget.disabled = false;
+        };
+      };
       const paintFull = html => {
         $('out').innerHTML = html;
         const extraSlot = document.createElement('div');
         extraSlot.className = 'slot'; $('out').append(extraSlot);
-        addButton(extraSlot, { s, n, type: none ? 'ayah' : 'review' });
-        $('out').querySelectorAll('li .slot').forEach((slot, k) => {
-          const i = bad[k];
-          if (i) addButton(slot, { s, n, type: i.type, want: i.want || '', got: i.got || '', notes: i.notes || [] });
-        });
+        addButton(extraSlot, { s, n, type: 'review' });
+        if ($('mistakeCheck')) $('mistakeCheck').onclick = openMistakeDialog;
         if ($('ev')) {
           const words = uthmani.split(/\s+/).filter(w => /[ء-يٱ]/.test(w)), chosen = new Set();
           $('vOk').onclick = () => { $('vSay').textContent = 'بارك الله فيك، التشكيل صح.'; $('vPick').hidden = true; $('vAct').hidden = true; };
