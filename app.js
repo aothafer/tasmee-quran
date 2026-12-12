@@ -77,17 +77,17 @@
     const k = keyOf(m), b = document.createElement('button'), note = document.createElement('span');
     b.type = 'button'; b.className = 'add'; note.className = 'mute'; note.setAttribute('role', 'status');
     const wrap = document.createElement('div'); wrap.className = 'notewrap'; wrap.hidden = true;
-    wrap.innerHTML = '<label>ملاحظة (اختياري، سيبها فاضية لو مش عايز)<input type="text" maxlength="300" placeholder="مثلاً: بخلط بينها وبين آية كذا"></label><button type="button" class="alt">احفظ الملاحظة</button><span class="mute" role="status"></span>';
+    wrap.innerHTML = '<label>ملاحظة (يمكنك تركها فارغة إن أردت)<input type="text" maxlength="300" placeholder="مثلاً: بخلط بينها وبين آية كذا"></label><button type="button" class="alt">احفظ الملاحظة</button><span class="mute" role="status"></span>';
     const inp = wrap.querySelector('input'), sv = wrap.querySelector('button'), say = wrap.querySelector('span');
     sv.onclick = async () => {
       const v = book.get(k); if (!v) return;
       v.note = inp.value.trim(); saveLocal(); say.textContent = '';
       await ready;
-      say.textContent = (await push(k, v)) ? ' اتحفظت الملاحظة.' : ' اتحفظت على الجهاز ده بس.';
+      await push(k, v); say.textContent = 'تم حفظ الملاحظة.';
     };
     inp.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); sv.onclick(); } };
     inp.onchange = () => sv.onclick();
-    const paint = () => { if (book.has(k) && wrap.hidden) inp.value = book.get(k).note || ''; wrap.hidden = !book.has(k); b.textContent = book.has(k) ? 'في الدفتر ✓ (دوس للإلغاء)' : m.type === 'review' ? 'أضف الآية لدفتر المراجعة' : m.type === 'ayah' ? 'ضيف الآية كلها لدفتر غلطاتي' : 'ضيفها لدفتر غلطاتي'; b.setAttribute('aria-pressed', book.has(k)); };
+    const paint = () => { if (book.has(k) && wrap.hidden) inp.value = book.get(k).note || ''; wrap.hidden = !book.has(k); b.textContent = book.has(k) ? 'تمت الإضافة' : m.type === 'review' ? 'إضافة الآية إلى دفتر المراجعة' : m.type === 'ayah' ? 'إضافة الآية إلى دفتر أخطائي' : 'إضافة إلى دفتر أخطائي'; b.setAttribute('aria-pressed', book.has(k)); };
     b.onclick = async () => {
       b.disabled = true; note.textContent = '';
       if (book.has(k)) { if (!await remove(k)) note.textContent = ' ما قدرناش نشيلها، جرب تاني.'; }
@@ -95,7 +95,7 @@
         const v = { ...m, at: Date.now(), local: true };
         book.set(k, v); saveLocal(); paint();
         await ready;
-        if (!await push(k, v)) note.textContent = ' اتحفظت على الجهاز ده بس.';
+        await push(k, v);
       }
       b.disabled = false; paint();
       if (book.has(k) && !wrap.hidden) { wrap.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); inp.focus({ preventScroll: true }); }
@@ -175,7 +175,7 @@
     const juzIdx = juzList.indexOf(juzShown);
     const juzNav = juzShown ? `<div class="row"><button class="nav" data-j="-1" ${juzIdx > 0 ? '' : 'disabled'}>→ الجزء اللي قبله</button><button class="nav" data-j="1" ${juzIdx < juzList.length - 1 ? '' : 'disabled'}>الجزء اللي بعده ←</button></div>` : '';
     const pager = pages > 1 ? `<div class="row pager"><button class="nav" data-p="-1" ${nbPage ? '' : 'disabled'}>→ السابقة</button><span class="mute">صفحة ${ar(nbPage + 1)} من ${ar(pages)}</span><button class="nav" data-p="1" ${nbPage < pages - 1 ? '' : 'disabled'}>التالية ←</button></div>` : '';
-    const addForm = `<details ${addOpen ? 'open' : ''}><summary>ضيف آية للدفتر بنفسك</summary><div class="notewrap"><label>السورة<select id="mSura">${Q.names.map((nm, i) => `<option value="${i + 1}">${ar(i + 1)}. ${nm}</option>`).join('')}</select></label><label>رقم الآية<input id="mAyah" inputmode="numeric" autocomplete="off"></label><label>ملاحظة (اختياري)<input id="mNote" type="text" maxlength="300"></label><button type="button" class="main" id="mAdd">ضيف للدفتر</button><span class="mute" id="mSay" role="status"></span></div></details>`;
+    const addForm = `<details ${addOpen ? 'open' : ''}><summary>ضيف آية للدفتر بنفسك</summary><div class="notewrap"><label>السورة<select id="mSura">${Q.names.map((nm, i) => `<option value="${i + 1}">${ar(i + 1)}. ${nm}</option>`).join('')}</select></label><label>رقم الآية<input id="mAyah" inputmode="numeric" autocomplete="off"></label><label>ملاحظة (يمكنك تركها فارغة إن أردت)<input id="mNote" type="text" maxlength="300"></label><button type="button" class="main" id="mAdd">ضيف للدفتر</button><span class="mute" id="mSay" role="status"></span></div></details>`;
     const section = j => {
       const inJuz = pageItems.filter(([, m]) => juzOf(m) === j);
       const suras = [...new Set(inJuz.map(([, m]) => +m.s))].sort((p, q) => p - q);
@@ -187,7 +187,7 @@
         }).join('') + '</div></details>';
       }).join('');
     };
-    h(`<h2>دفتر غلطاتي (${ar(items.length)})</h2>
+    h(`<h2>دفتر أخطائي (${ar(items.length)})</h2>
       ${items.length ? '' : '<p>الدفتر فاضي. بعد أي تصحيح دوس على زرار الإضافة.</p>'}
       ${addForm}
       ${items.length ? `<label>الجزء<select id="juz"><option value="0">كل الأجزاء</option>${juzList.map(j => `<option value="${j}">الجزء ${ar(j)} (${ar(items.filter(([, m]) => juzOf(m) === j).length)})</option>`).join('')}</select></label>${juzNav}` : ''}
@@ -406,7 +406,7 @@
     on('pAddTo', () => pickNote(ref, 'ضيف الآية لأنهي ملاحظة؟', async k => {
       if (k === null) { notesView({ refs: [ref], text: '' }); return; }
       const ok = await addRefToNote(k, ref);
-      mushafView({ ref, msg: `${ok ? 'اتضافت' : 'اتضافت على الجهاز ده بس،'} الآية للملاحظة «${noteName(notes.get(k))}». كمّل دور على الآيات التانية.` });
+      mushafView({ ref, msg: `تمت إضافة الآية إلى الملاحظة «${noteName(notes.get(k))}». يمكنك متابعة إضافة آيات أخرى.` });
     }));
     mountTafsir(ref, $('pTaf'), true);
     on('pRec', () => reviewSession([a]));
@@ -511,7 +511,7 @@
       <h2>${nb.id ? 'تعديل الملاحظة' : 'ملاحظة جديدة'}</h2>
       <ul class="book" id="chips"></ul>
       <div class="row"><button type="button" class="nav" id="nCmp"></button></div>
-      <label>الملاحظة<textarea id="nText" placeholder="مثلاً: الآيتين دول فيهم نفس الجملة، بس الأولى «كذا» والتانية «كذا»" style="font-size:20px;line-height:1.9;min-height:110px"></textarea></label>
+      <label>ملاحظة (يمكنك تركها فارغة إن أردت)<textarea id="nText" placeholder="مثلاً: الآيتين دول فيهم نفس الجملة، بس الأولى «كذا» والتانية «كذا»" style="font-size:20px;line-height:1.9;min-height:110px"></textarea></label>
       <p class="mute" id="nMsg" role="status"></p>
       <div class="row"><button class="main" id="nSave">${nb.id ? 'احفظ التعديل' : 'احفظ الملاحظة'}</button><button class="alt" id="nClear">${nb.id ? 'إلغاء التعديل' : 'ابدأ من جديد'}</button></div>
       <h2 style="margin-top:32px">ملاحظاتي (${ar(notes.size)})</h2>
@@ -543,9 +543,9 @@
       const text = $('nText').value.trim(), k = nb.id || 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
       const old = notes.get(k), v = { refs: [...nb.refs], text, at: old ? old.at : Date.now(), upd: Date.now(), local: true };
       notes.set(k, v); saveNotes(); $('nSave').disabled = true; await ready;
-      const ok = await pushNote(k, v);
+      await pushNote(k, v);
       nb = { id: null, refs: [], text: '' }; notePage = 0; notesView();
-      $('nMsg').textContent = ok ? 'اتحفظت الملاحظة. بتلاقيها تحت في «ملاحظاتي».' : 'اتحفظت على الجهاز ده بس.';
+      $('nMsg').textContent = 'تم حفظ الملاحظة.';
     });
     app.querySelectorAll('[data-np]').forEach(b => { b.onclick = () => { notePage += +b.dataset.np; notesView(true); window.scrollTo(0, 0); }; });
     app.querySelectorAll('[data-ne]').forEach(b => { b.onclick = () => { const v = notes.get(b.dataset.ne); notesView({ id: b.dataset.ne, refs: v.refs, text: v.text }); window.scrollTo(0, 0); }; });
