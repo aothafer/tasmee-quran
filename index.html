@@ -265,6 +265,20 @@ body.quran-screen{background:#fff!important;color:#173d2f}body.quran-screen main
 @media(max-width:900px){body.quran-screen main{padding:12px}.quran-workspace{grid-template-columns:1fr;direction:rtl;gap:16px}.quran-reader-pane{order:1}.quran-search-pane{order:2}.mushaf-reader-page{width:min(100%,680px);min-height:70vh}.quran-back-arrow{top:8px;left:8px}}
 .ayah-action-head button{color:#176b4d!important;border:1px solid #16805a!important;background:#fff!important;min-width:78px}.ayah-action-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}.ayah-action-buttons button{width:100%;min-width:0;padding:10px 12px}.ayah-action-buttons #ayahSaveNewNote{grid-column:1/-1}.ayah-tafsir-box{margin-top:12px;padding:12px 14px;border:1px solid #d9e8df;border-radius:12px;background:#fbfdfb;color:#17211d;max-height:40vh;overflow:auto}.ayah-tafsir-box details>summary{color:#176b4d;font-weight:700;cursor:pointer}.ayah-action-dialog .ayah-action-verse{margin:12px 0;text-align:center}.ayah-note-back-row{display:flex;justify-content:center;margin-top:12px}.ayah-note-back-row button{width:auto;min-width:0;padding:7px 18px}.ayah-action-status{min-height:0;margin:6px 0 0}
 @media(max-width:560px){.ayah-action-buttons{grid-template-columns:1fr}.ayah-action-buttons #ayahSaveNewNote{grid-column:auto}}
+
+/* إطار زخرفي مستوحى من صفحات مصحف المدينة */
+.summary-page{box-sizing:border-box;border:12px solid transparent;border-radius:4px;outline:2px solid #78b9c2;outline-offset:-5px;background:linear-gradient(180deg,#fff 0%,#f7fbfb 100%) padding-box,repeating-conic-gradient(from 45deg at 50% 50%,#087c96 0 8deg,#82d4dd 8deg 13deg,#153f50 13deg 17deg,#e2a9ce 17deg 20deg,#087c96 20deg 28deg) border-box;box-shadow:inset 0 0 0 3px #d8eef0,0 6px 20px #0d5e6212}
+.summary-page::before{position:absolute;inset:8px;z-index:0;border:2px solid #6ab5c0;outline:1px solid #d3e9e9;outline-offset:3px;content:"";pointer-events:none}
+.summary-page>*{position:relative;z-index:1}
+.mushaf-page-head{position:relative;justify-content:space-between;margin:0 1px;padding:7px 20px;border:0;border-block:2px solid #16859b;background:linear-gradient(90deg,#d7f0f2,#f4fbfb 18%,#f4fbfb 82%,#d7f0f2);color:#174a58;font-weight:700}
+.mushaf-page-head::before,.mushaf-page-head::after{position:absolute;top:50%;width:10px;height:10px;border:2px solid #16859b;background:#eef9f9;content:"";transform:translateY(-50%) rotate(45deg)}.mushaf-page-head::before{right:5px}.mushaf-page-head::after{left:5px}
+.surah-title-band{display:block;position:relative;clear:both;width:min(92%,540px);box-sizing:border-box;margin:1.05em auto .35em;padding:7px 20px;border:3px double #167e96;border-radius:3px;background:linear-gradient(90deg,#bce6ec,#effafa 16%,#effafa 84%,#bce6ec);color:#173f50;font:700 17px/1.5 var(--ui);text-align:center;break-inside:avoid}
+.surah-title-band::before,.surah-title-band::after{position:absolute;top:50%;width:8px;height:8px;border:1px solid #178aa0;content:"";transform:translateY(-50%) rotate(45deg)}.surah-title-band::before{right:7px}.surah-title-band::after{left:7px}
+.surah-basmala{display:block;clear:both;margin:0 auto .3em;color:#162c2c;text-align:center;font:clamp(19px,2.7vw,25px)/1.9 var(--mushaf)}
+.summary-page-opening .mushaf-page-head{justify-content:center}.summary-page-opening .mushaf-page-head span:last-child{display:none}
+.mushaf-page-foot{border-top:1px solid #a6d2d8;color:#185568;font-weight:700}
+@media(max-width:700px){.summary-page{border-width:9px;padding:12px 14px}.mushaf-page-head{padding:6px 16px;font-size:12px}.surah-title-band{font-size:15px}}
+
 </style>
 
 </body></html>
