@@ -1193,7 +1193,7 @@
       const paintFull = html => {
         $('out').innerHTML = html;
         if ($('saveVerseError')) $('saveVerseError').onclick = () => openAyahSelector(s, n, 'errors');
-        if ($('saveVerseNote')) $('saveVerseNote').onclick = () => openAyahOptions(`${s}:${n}`);
+        if ($('saveVerseNote')) $('saveVerseNote').onclick = () => openAyahOptions(`${s}:${n}`,'mushaf','notes');
         if ($('mistakeCheck')) $('mistakeCheck').onclick = openMistakeDialog;
         if ($('ev')) {
           const words = uthmani.split(/\s+/).filter(w => /[ء-يٱ]/.test(w)), chosen = new Set();
@@ -1227,7 +1227,7 @@
       recite();
     });
     on('tafBtn', () => mountTafsir(s + ':' + n, $('tafBox'), true));
-    on('show', () => { st.tried = true; seen(); miss(); forgot(); $('out').innerHTML = `<p class="mushaf">${plain(uthmani)}</p><div class="row verse-save-actions"><button type="button" class="alt" id="showSaveError">إضافة إلى دفتر أخطائي</button><button type="button" class="alt" id="showSaveNote">إضافة إلى دفتر ملاحظاتي</button></div>`; $('showSaveError').onclick = () => openAyahSelector(s,n,'errors'); $('showSaveNote').onclick = () => openAyahOptions(`${s}:${n}`); mountTafsir(s + ':' + n, $('tafBox'), true); });
+    on('show', () => { st.tried = true; seen(); miss(); forgot(); $('out').innerHTML = `<p class="mushaf">${plain(uthmani)}</p><div class="row verse-save-actions"><button type="button" class="alt" id="showSaveError">إضافة إلى دفتر أخطائي</button><button type="button" class="alt" id="showSaveNote">إضافة إلى دفتر ملاحظاتي</button></div>`; $('showSaveError').onclick = () => openAyahSelector(s,n,'errors'); $('showSaveNote').onclick = () => openAyahOptions(`${s}:${n}`,'mushaf','notes'); mountTafsir(s + ':' + n, $('tafBox'), true); });
     on('next', () => {
       if (!st.solved) miss();
       if (!st.tried) forgot();
@@ -1366,7 +1366,7 @@
         input.addEventListener('change', () => {
           if (!input.checked) return;
           const [s, n] = input.dataset[input.hasAttribute('data-report-error') ? 'reportError' : 'reportNote'].split(':').map(Number);
-          if(input.hasAttribute('data-report-error')) openAyahSelector(s,n,'errors'); else openAyahOptions(`${s}:${n}`);
+          if(input.hasAttribute('data-report-error')) openAyahSelector(s,n,'errors'); else openAyahOptions(`${s}:${n}`,'mushaf','notes');
         });
       });
 
