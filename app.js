@@ -831,6 +831,7 @@
       if (mic.dataset.on) return;
       mic.dataset.on = '1';
       let baseText=t.value.trimEnd(),finalText='',interimText='';
+      t.addEventListener('input',()=>{baseText=t.value.trimEnd();finalText='';interimText='';});
       const say = (txt, perm) => {
         dn.textContent = txt;
         if (perm) { const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'alt'; pb.textContent = 'افتح صلاحيات الصفحة'; pb.onclick = async () => { try { const pm = await claude.use('permissions'); await pm.manage(); } catch (e) {} }; dn.append(' ', pb); }
