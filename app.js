@@ -340,7 +340,7 @@
     $('rSura').value=onPage[0]?.[0]||1;
     const renderPage=()=>{
       const list=Q.ayat.filter(a=>a[2]===rd.page),first=list[0];if(!first)return;
-      const raw=list.map(a=>{const verse=a[3].replace(/[\\s\\u00a0]*[٠-٩]+$/u,'').trim();return `<span class="summary-ayah ${noted.has(`${a[0]}:${a[1]}`)?'has-note':''}${rd.sel===`${a[0]}:${a[1]}`?' sel':''}" data-r="${a[0]}:${a[1]}" role="button" tabindex="0" aria-label="سورة ${name(a[0])}، الآية ${ar(a[1])}">${verse}<span class="summary-ayah-mark"> ۞${ar(a[1])} </span></span>`;}).join(' ');
+      const raw=list.map(a=>{const verse=a[3].replace(/[\\s\\u00a0]*[٠-٩]+$/u,'').trim();const surahBand=a[1]===1&&a!==first?`<span class="surah-title-band">سُورَةُ ${esc(name(a[0]))}</span>${a[0]!==1&&a[0]!==9?'<span class="surah-basmala">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</span>':''}`:'';return `${surahBand}<span class="summary-ayah ${noted.has(`${a[0]}:${a[1]}`)?'has-note':''}${rd.sel===`${a[0]}:${a[1]}`?' sel':''}" data-r="${a[0]}:${a[1]}" role="button" tabindex="0" aria-label="سورة ${name(a[0])}، الآية ${ar(a[1])}">${verse}<span class="summary-ayah-mark"> ۞${ar(a[1])} </span></span>`;}).join(' ');
       const page=$('mushafPage');page.classList.toggle('summary-page-opening',first[0]===1);page.innerHTML=`<header class="mushaf-page-head"><span>سورة ${esc(name(first[0]))}</span><span>الجزء ${ar(first[7])}</span></header><div class="mushaf-page-body" id="mushafPageBody" dir="rtl">${raw}</div><footer class="mushaf-page-foot">${ar(rd.page)}</footer>`;
       $('pageLabel').textContent=`الصفحة ${ar(rd.page)} من ٦٠٤`;$('pagePrev').disabled=rd.page<=1;$('pageNext').disabled=rd.page>=604;
       $('rSura').value=first[0];
