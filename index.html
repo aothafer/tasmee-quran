@@ -7,7 +7,6 @@
 /* layout: one narrow RTL column: setup → page question → ayah by ayah → summary */
 :root{--bg:#f3f7f4;--card:#fff;--fg:#17241f;--mute:#56685f;--line:#cfdcd4;--accent:#0f6b53;--on:#fff;--ok:#12714a;--bad:#a82e2e;--warn:#8a5a00;--okbg:#e2f3e9;--badbg:#fbe9e7;--warnbg:#fdf1d5;--spell:#1f5f8f;--spellbg:#e1eefa;--nav:#4b4f9e;--navon:#fff;
 --ui:'Tajawal',system-ui,sans-serif;--type:'Amiri','Noto Naskh Arabic',serif;--mushaf:'Hafs','Amiri',serif}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1714;--card:#17221e;--fg:#e8efea;--mute:#9db0a6;--line:#2c3d35;--accent:#5cc4a1;--on:#08201a;--ok:#74d6a5;--bad:#ff9d94;--warn:#f0c36a;--okbg:#14352a;--badbg:#3b201f;--warnbg:#372c14;--spell:#8fc4f0;--spellbg:#17304a;--nav:#aab0ff;--navon:#14163a;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#0f1714;--card:#17221e;--fg:#e8efea;--mute:#9db0a6;--line:#2c3d35;--accent:#5cc4a1;--on:#08201a;--ok:#74d6a5;--bad:#ff9d94;--warn:#f0c36a;--okbg:#14352a;--badbg:#3b201f;--warnbg:#372c14;--spell:#8fc4f0;--spellbg:#17304a;--nav:#aab0ff;--navon:#14163a;color-scheme:dark}
 @font-face {
   font-family: 'Hafs';
@@ -54,7 +53,6 @@ button[data-role]{min-height:46px;font-weight:700;display:inline-flex;align-item
 button[data-role]::before{font-size:1.15em;line-height:1;font-style:normal;flex:none}
 button[data-role]:disabled{filter:grayscale(.6)}
 :root{--r-go:#0b7a4f;--r-save:#1a56c4;--r-add:#1a56c4;--r-tafsir:#7b3fb8;--r-search:#c25a00;--r-mic:#c4262e;--r-del:#b3261e;--r-note:#8a6100;--r-book:#7a4a2a;--r-nav:#4a5560;--r-open:#0d6f7c;--r-white:#fff}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--r-go:#2f9e6f;--r-save:#4a82e8;--r-add:#8db3f5;--r-tafsir:#a572e0;--r-search:#e07a2a;--r-mic:#e5565d;--r-del:#ff9d94;--r-note:#e0b13a;--r-book:#d09a72;--r-nav:#7c8a96;--r-open:#4cc0cf}}
 /* مليان (الفعل الرئيسي) */
 button[data-role=go],button[data-role=save],button[data-role=tafsir],button[data-role=search],button[data-role=mic]{color:#fff;border-color:transparent}
 button[data-role=go]{background:var(--r-go);border-radius:999px}button[data-role=go]::before{content:"▶"}
@@ -136,15 +134,18 @@ body.setup-screen .setup-panel select:focus-visible{outline:3px solid #7bb99e;ou
 body.setup-screen .setup-panel #info{text-align:center;margin:2px auto 14px}
 body.setup-screen .setup-panel .row{justify-content:center;margin-top:16px}
 body.setup-screen .setup-panel button#go{width:max-content;min-width:0;padding:9px 24px;border-radius:999px;font:600 15px/1.4 var(--ui)}
+.setup-back-arrow{position:fixed;top:16px;left:18px;z-index:1100;width:44px;height:44px;padding:0;border:1px solid #16805a;border-radius:50%;background:#fff;color:#176b4d;font:30px/1 var(--ui)}
 @media(max-width:620px){body.setup-screen main{padding:18px 14px}body.setup-screen .setup-panel{padding:18px 16px}body.setup-screen .setup-panel h2{font-size:20px}}
 </style>
 <button type="button" id="siteMenuToggle" class="site-menu-toggle" aria-label="فتح القائمة" aria-expanded="false" aria-controls="siteMenu">
   <span></span><span></span><span></span>
 </button>
+<button type="button" id="themeToggle" class="theme-toggle" aria-label="التبديل إلى الوضع الداكن" title="التبديل إلى الوضع الداكن" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 15.4A8.7 8.7 0 0 1 8.6 3.8 8.9 8.9 0 1 0 20.2 15.4Z"/></svg></button>
 <button type="button" id="siteMenuBackdrop" class="site-menu-backdrop" aria-label="إغلاق القائمة" hidden></button>
 <aside id="siteMenu" class="site-menu" aria-label="القائمة الرئيسية" hidden>
   <div class="site-menu-heading"><h2>القائمة</h2><button type="button" id="siteMenuClose" class="site-menu-close">إغلاق</button></div>
   <nav class="site-menu-links" aria-label="صفحات الموقع">
+    <button type="button" data-site-view="recite">تسميع الورد</button>
     <button type="button" data-site-view="mistakes">دفتر أخطائي</button>
     <button type="button" data-site-view="notes">دفتر ملاحظاتي</button>
     <button type="button" data-site-view="mushaf">المصحف الكريم</button>
@@ -183,13 +184,50 @@ body.recitation-screen .recite-panel{margin:0;padding:22px 24px;background:#fff;
 .recite-tools>button.danger{border-color:#c74b4b;color:#a63333;background:#fff}
 .recite-results{min-height:90px;padding:10px 0}.recite-results:empty{min-height:0}
 .recite-results .mushaf{font-size:27px}.recite-end{justify-content:flex-start;margin-top:auto;padding-top:10px}
+.page-recitation-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);direction:rtl;min-height:420px}
+.page-entry{padding-inline-end:22px}
+.page-entry>h2,.page-entry>p{text-align:right}
+.page-entry #check{width:100%;min-width:0}
+.page-correction{min-height:320px;padding-inline-start:18px}
+.page-correction h3{margin:0;text-align:center;color:#176b4d;font-size:19px}
+.page-correction .recite-results{max-height:68vh;overflow:auto;padding:8px 4px}
+.page-correction #sumV{margin:0 0 10px;text-align:center;font-weight:700}
+.page-verse-list{margin:0;padding:0;list-style:none}
+.page-verse-result{display:grid;grid-template-columns:max-content minmax(0,1fr);grid-template-areas:"control content" "options options";align-items:center;gap:8px 14px;margin:0;padding:12px 8px;border-bottom:1px solid #d5e7dd;direction:ltr}
+.page-verse-content{grid-area:content;min-width:0;direction:rtl;text-align:right}
+.page-verse-location,.page-error-title{margin:0 0 5px;color:#64796e;font-size:13px;font-weight:600}
+.page-verse-text{margin:2px 0;font-size:23px!important;line-height:1.9}
+.page-error-title{color:#a63333}
+.page-verse-toggle,.page-verse-correct{grid-area:control;width:auto;min-width:0;padding:8px 12px;font-size:14px}
+.page-verse-toggle{border:1px solid #16805a;border-radius:9px;background:#fff;color:#176b4d;cursor:pointer}
+.page-verse-options{grid-area:options;display:flex;justify-content:flex-start;gap:8px;direction:rtl}
+.page-verse-options[hidden]{display:none}
+.page-verse-options button{width:auto;min-width:0;padding:6px 12px}
+.page-error-item .page-verse-correct{border-color:#bd9a50;color:#785d1c;background:#fffdf6}
+.page-session-navigation{justify-content:center;margin-top:16px}
+.page-answer-verse{margin:14px 0;padding:14px;border:1px solid #d5e7dd;border-radius:12px;text-align:center;font-size:27px;line-height:2}
+.page-answer-label{margin:10px 0 0;color:#176b4d;text-align:right;font-size:15px}
+.page-answer-typed{font-size:22px;color:#52685b}
+.page-answer-mic{display:block;margin:14px 0 8px auto}
+.page-answer-input{display:block;width:100%;min-height:160px;box-sizing:border-box;padding:14px;border:1px solid #16805a;border-radius:12px;background:#fff;color:#173d2f;direction:rtl;text-align:right;font:26px/2 var(--mushaf);resize:vertical}
+.page-answer-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.page-answer-actions button{width:100%;min-width:0;padding:9px 8px;font-size:14px}
+.page-answer-success{margin:8px 0;color:#147652!important;font-size:18px;font-weight:700;text-align:center}
+.page-answer-retry{margin:8px 0;color:#a63333!important;font-size:15px;font-weight:700;text-align:center}
+.page-answer-reveal{margin-top:14px;padding-top:8px;border-top:1px solid #d5e7dd}
+.page-answer-reveal[hidden]{display:none}
+.page-answer-reveal h3{margin:8px 0 0;color:#176b4d;text-align:right;font-size:16px}
+.page-answer-summary{margin:10px 0;padding:10px 14px;border:1px solid #d5e7dd;border-radius:12px}
+.page-answer-summary h3{margin:0 0 6px;color:#176b4d;text-align:right;font-size:16px}
+.page-answer-summary ul{margin:0;padding-inline-start:22px;color:#53695d;font-weight:600}
 .recite-footnote{margin:18px 0 0;text-align:center;color:#75877c;font-size:13px}
 .recite-word-picker{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:12px}
 .recite-word-picker button{padding:4px 8px;border:1px solid #16805a;border-radius:7px;background:#fff;color:#183f30;font:24px/1.7 var(--mushaf);cursor:pointer}
 .recite-guidance{text-align:center;color:#5c7466;font-size:14px}
 .recite-word-panel{max-width:1180px;margin:0 auto}
 .recite-word-panel input{border-color:#16805a;background:#fff}
-@media(max-width:760px){body.recitation-screen main{padding:14px 10px 28px}body.recitation-screen .recite-panel{padding:16px 14px}.recite-grid{grid-template-columns:1fr;gap:18px}.recite-entry{padding:0 0 18px;border-inline-end:0;border-bottom:1px solid #d5e7dd}.recite-tools{padding:0}.recite-entry textarea{min-height:190px}.recite-meta{margin-bottom:16px}}
+@media(max-width:760px){body.recitation-screen main{padding:14px 10px 28px}body.recitation-screen .recite-panel{padding:16px 14px}.recite-grid{grid-template-columns:1fr;gap:18px}.recite-entry{padding:0 0 18px;border-inline-end:0;border-bottom:1px solid #d5e7dd}.recite-tools{padding:0}.recite-entry textarea{min-height:190px}.recite-meta{margin-bottom:16px}.page-correction{min-height:0}.page-correction .recite-results{max-height:52vh}.page-session-navigation{flex-wrap:wrap}}
+@media(max-width:560px){.page-answer-actions{grid-template-columns:1fr}.page-answer-actions button{padding:9px 12px}}
 
 .verdict-success{display:table;margin:10px auto;padding:8px 12px!important;border-bottom:2px solid #a9d4bd;border-radius:0!important;background:transparent!important;color:#147652!important;text-align:center;font-weight:700}
 .feedback-title,.feedback-summary,.feedback-instructions{text-align:center}
@@ -265,8 +303,23 @@ body.quran-screen{background:#fff!important;color:#173d2f}body.quran-screen main
 @media(max-width:900px){body.quran-screen main{padding:12px}.quran-workspace{grid-template-columns:1fr;direction:rtl;gap:16px}.quran-reader-pane{order:1}.quran-search-pane{order:2}.mushaf-reader-page{width:min(100%,680px);min-height:70vh}.quran-back-arrow{top:8px;left:8px}}
 .ayah-action-head button{color:#176b4d!important;border:1px solid #16805a!important;background:#fff!important;min-width:78px}.ayah-action-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}.ayah-action-buttons button{width:100%;min-width:0;padding:10px 12px}.ayah-action-buttons #ayahSaveNewNote{grid-column:1/-1}.ayah-tafsir-box{margin-top:12px;padding:12px 14px;border:1px solid #d9e8df;border-radius:12px;background:#fbfdfb;color:#17211d;max-height:40vh;overflow:auto}.ayah-tafsir-box details>summary{color:#176b4d;font-weight:700;cursor:pointer}.ayah-action-dialog .ayah-action-verse{margin:12px 0;text-align:center}.ayah-note-back-row{display:flex;justify-content:center;margin-top:12px}.ayah-note-back-row button{width:auto;min-width:0;padding:7px 18px}.ayah-action-status{min-height:0;margin:6px 0 0}
 @media(max-width:560px){.ayah-action-buttons{grid-template-columns:1fr}.ayah-action-buttons #ayahSaveNewNote{grid-column:auto}}
-
 /* إطار زخرفي مستوحى من صفحات مصحف المدينة */
+/* تقسيم صفحة البحث إلى نموذج ونتائج */
+.search-workspace{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;direction:rtl;gap:24px}
+.search-workspace .quran-search-pane{grid-column:1;grid-row:1}
+.search-workspace .quran-results-pane{grid-column:2;grid-row:1;min-width:0;min-height:calc(100svh - 100px);padding:18px;border:1px solid #cfe1d7;border-radius:16px;background:#fff}
+.search-workspace .quran-search-pane .search-card{position:sticky;top:18px}
+.search-workspace #rBody{max-height:calc(100svh - 150px);overflow-y:auto;overscroll-behavior:contain;padding-inline:2px}
+.search-workspace #rBody .verdict{margin:0 0 8px;color:#176b4d}
+.search-workspace #rBody .book{margin-top:10px}
+.search-workspace #rBody .resbtn{background:#fff;border-color:#cfe1d7;color:#173d2f}
+.search-workspace #rStatus{min-height:1.5em;margin:8px 0 0;text-align:center}
+@media(max-width:900px){.search-workspace{grid-template-columns:minmax(0,1fr);gap:14px}.search-workspace .quran-search-pane,.search-workspace .quran-results-pane{grid-column:1;grid-row:auto}.search-workspace .quran-search-pane .search-card{position:static}.search-workspace .quran-results-pane{min-height:0}.search-workspace #rBody{max-height:55vh}}
+/* تمييز عناوين موضوعات التفسير داخل النص */
+.tafsir-topic-marker{display:inline-block;padding:1px 5px;border-radius:5px;background:#e3f3e9;color:#126b4b;font-weight:800;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.tafsir-text{white-space:pre-wrap;line-height:2}
+.tafsir-topic{padding:3px 0 9px;border-bottom:1px solid #e1ece5}
+/* إطار مزخرف وترويسة للسور مستوحاة من مصحف المدينة */
 .summary-page{box-sizing:border-box;border:12px solid transparent;border-radius:4px;outline:2px solid #78b9c2;outline-offset:-5px;background:linear-gradient(180deg,#fff 0%,#f7fbfb 100%) padding-box,repeating-conic-gradient(from 45deg at 50% 50%,#087c96 0 8deg,#82d4dd 8deg 13deg,#153f50 13deg 17deg,#e2a9ce 17deg 20deg,#087c96 20deg 28deg) border-box;box-shadow:inset 0 0 0 3px #d8eef0,0 6px 20px #0d5e6212}
 .summary-page::before{position:absolute;inset:8px;z-index:0;border:2px solid #6ab5c0;outline:1px solid #d3e9e9;outline-offset:3px;content:"";pointer-events:none}
 .summary-page>*{position:relative;z-index:1}
@@ -278,7 +331,61 @@ body.quran-screen{background:#fff!important;color:#173d2f}body.quran-screen main
 .summary-page-opening .mushaf-page-head{justify-content:center}.summary-page-opening .mushaf-page-head span:last-child{display:none}
 .mushaf-page-foot{border-top:1px solid #a6d2d8;color:#185568;font-weight:700}
 @media(max-width:700px){.summary-page{border-width:9px;padding:12px 14px}.mushaf-page-head{padding:6px 16px;font-size:12px}.surah-title-band{font-size:15px}}
+</style>
 
+<style>
+/* سمة ليلية متناسقة مع الأخضر والذهبي */
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0b100e;--card:#151d19;--fg:#e9f1eb;--mute:#a7b7ac;--line:#34473c;--accent:#56c99a;--on:#071b13;--ok:#76d9a5;--bad:#ff9991;--warn:#f1c66e;--okbg:#163b2c;--badbg:#3a2221;--warnbg:#382e17;--spell:#9bcbf4;--spellbg:#1d3448;--nav:#8995ff;--navon:#11142b;--r-go:#2b9d70;--r-save:#4e83e3;--r-add:#8eb5fa;--r-tafsir:#a574df;--r-search:#e78332;--r-mic:#e05259;--r-del:#ff9991;--r-note:#e0b64f;--r-book:#d59c76;--r-nav:#7e8b96;--r-open:#4bc3d1}
+:root[data-theme="dark"] body{background:#0b100e!important;color:#e9f1eb}
+:root[data-theme="dark"] section{background:#151d19;border-color:#34473c}
+:root[data-theme="dark"] input,:root[data-theme="dark"] select,:root[data-theme="dark"] textarea{background:#101713!important;color:#e9f1eb!important;border-color:#45604f!important;caret-color:#e9f1eb}
+:root[data-theme="dark"] input::placeholder,:root[data-theme="dark"] textarea::placeholder{color:#a7b7ac!important;opacity:1}
+:root[data-theme="dark"] button:not(.main):not(.nav):not(.danger):not(.hint){color:#75d5ad}
+:root[data-theme="dark"] button.main{background:#21845c;color:#f5fff8;border-color:#21845c}
+:root[data-theme="dark"] button.nav{background:#747fe0;color:#fff;border-color:#747fe0}
+:root[data-theme="dark"] button.hint{background:#332a16;color:#f1c66e;border-color:#a98237}
+:root[data-theme="dark"] button.danger{background:#211514;color:#ff9991;border-color:#bd5550}
+:root[data-theme="dark"] body.welcome-pending,:root[data-theme="dark"] body.welcome-active,:root[data-theme="dark"] body.setup-screen,:root[data-theme="dark"] body.recitation-screen,:root[data-theme="dark"] body.session-summary,:root[data-theme="dark"] body.notebook-screen,:root[data-theme="dark"] body.quran-screen{background:#0b100e!important;color:#e9f1eb}
+:root[data-theme="dark"] .welcome-ayah,:root[data-theme="dark"] .welcome-caption,:root[data-theme="dark"] .welcome-reference{color:#b2c4b9}
+:root[data-theme="dark"] .welcome-title,:root[data-theme="dark"] body.setup-screen .setup-panel h2,:root[data-theme="dark"] body.recitation-screen .recite-meta h2{color:#65d4a6}
+:root[data-theme="dark"] body.setup-screen .setup-panel{background:#151d19;border-color:#348362;box-shadow:0 12px 36px #0006}
+:root[data-theme="dark"] body.setup-screen .setup-panel label{color:#dce8df}
+:root[data-theme="dark"] body.setup-screen .setup-panel select,:root[data-theme="dark"] body.setup-screen .range-fields label{background:#101713;color:#e9f1eb}
+:root[data-theme="dark"] body.recitation-screen{color-scheme:dark;--bg:#0b100e;--card:#151d19;--fg:#e9f1eb;--mute:#a7b7ac;--line:#34473c;--accent:#56c99a}
+:root[data-theme="dark"] body.recitation-screen .recite-panel{background:#151d19;border-color:#348362}
+:root[data-theme="dark"] body.recitation-screen .recite-entry textarea,:root[data-theme="dark"] .page-answer-input,:root[data-theme="dark"] .recite-tools>button{background:#101713;color:#e9f1eb}
+:root[data-theme="dark"] .page-verse-toggle{background:#101713;color:#75d5ad}
+:root[data-theme="dark"] .page-answer-typed,:root[data-theme="dark"] .page-answer-summary ul{color:#c0cec5}
+:root[data-theme="dark"] body.session-summary #app>section{background:#151d19;border-color:#348362;color:#e9f1eb;box-shadow:0 12px 36px #0006}
+:root[data-theme="dark"] body.session-summary #app>section h2,:root[data-theme="dark"] .summary-blessing{color:#65d4a6}
+:root[data-theme="dark"] .session-report,:root[data-theme="dark"] .mistake-dialog,:root[data-theme="dark"] .ayah-select-dialog,:root[data-theme="dark"] .note-modal,:root[data-theme="dark"] .ayah-action-dialog{background:#151d19;color:#e9f1eb;border-color:#45604f}
+:root[data-theme="dark"] .report-verse,:root[data-theme="dark"] .mistake-item,:root[data-theme="dark"] .note-modal-verses,:root[data-theme="dark"] .note-edit-search,:root[data-theme="dark"] .note-edit-verses,:root[data-theme="dark"] .ayah-select-selected,:root[data-theme="dark"] .selected-group,:root[data-theme="dark"] .page-answer-summary{background:#101713;color:#e9f1eb;border-color:#34473c}
+:root[data-theme="dark"] .report-verse summary,:root[data-theme="dark"] .report-select-options label,:root[data-theme="dark"] .whole-ayah-choice,:root[data-theme="dark"] .mistake-item span,:root[data-theme="dark"] .selected-group{color:#dce8df}
+:root[data-theme="dark"] .report-footer,:root[data-theme="dark"] .note-edit-controls-column .note-compose,:root[data-theme="dark"] .note-compose{background:#151d19;color:#e9f1eb;border-color:#34473c}
+:root[data-theme="dark"] body.notebook-screen{color-scheme:dark;--bg:#0b100e;--card:#151d19;--fg:#e9f1eb;--mute:#a7b7ac;--line:#34473c}
+:root[data-theme="dark"] body.notebook-screen #app>section,:root[data-theme="dark"] body.notebook-screen .book-column{background:#0b100e;color:#e9f1eb}
+:root[data-theme="dark"] .book-filter,:root[data-theme="dark"] .book-filter select,:root[data-theme="dark"] .search-card,:root[data-theme="dark"] .search-workspace .quran-results-pane{background:#151d19;color:#e9f1eb;border-color:#34473c}
+:root[data-theme="dark"] .search-card h2,:root[data-theme="dark"] .book-column>h2,:root[data-theme="dark"] .book-column h3{color:#65d4a6}
+:root[data-theme="dark"] .search-card input,:root[data-theme="dark"] .note-search-box input,:root[data-theme="dark"] #sQ,:root[data-theme="dark"] #rQ,:root[data-theme="dark"] #nSearchQ,:root[data-theme="dark"] #mistakeSearchQ{background:#101713!important;color:#e9f1eb!important;caret-color:#e9f1eb!important}
+:root[data-theme="dark"] .search-card input::placeholder,:root[data-theme="dark"] #sQ::placeholder,:root[data-theme="dark"] #rQ::placeholder,:root[data-theme="dark"] #nSearchQ::placeholder,:root[data-theme="dark"] #mistakeSearchQ::placeholder{color:#a7b7ac!important}
+:root[data-theme="dark"] .mistake-verse,:root[data-theme="dark"] .note-open-card,:root[data-theme="dark"] .note-edit-verse-column{background:#151d19;color:#e9f1eb;border-color:#34473c}
+:root[data-theme="dark"] .note-open-card:hover{background:#1b2b22!important}
+:root[data-theme="dark"] .note-edit-title,:root[data-theme="dark"] .note-edit-layout h3,:root[data-theme="dark"] .ayah-action-head h2,:root[data-theme="dark"] .ayah-existing-notes h3{color:#65d4a6}
+:root[data-theme="dark"] .ayah-action-head button,:root[data-theme="dark"] .mistake-close,:root[data-theme="dark"] .report-close,:root[data-theme="dark"] .note-modal-close{background:#101713!important;color:#75d5ad!important;border-color:#45604f!important}
+:root[data-theme="dark"] body.quran-screen main,:root[data-theme="dark"] body.quran-screen #app>section{background:#0b100e!important}
+:root[data-theme="dark"] .quran-search-pane .search-card,:root[data-theme="dark"] .quran-search-pane .search-card input,:root[data-theme="dark"] .search-workspace .quran-results-pane,:root[data-theme="dark"] .search-workspace #rBody .resbtn{background:#151d19!important;color:#e9f1eb!important;border-color:#34473c}
+:root[data-theme="dark"] .mushaf-reader-page{background:linear-gradient(180deg,#f6f4e9 0%,#eeecdf 100%);color:#18251d;border-color:#16899a}
+:root[data-theme="dark"] .mushaf-reader-page .summary-ayah.sel{background:#d8e8d8!important}
+:root[data-theme="dark"] .quran-back-arrow,:root[data-theme="dark"] .setup-back-arrow{color:#75d5ad!important;background:#101713!important;border-color:#45604f!important}
+:root[data-theme="dark"] .site-menu-links button:hover,:root[data-theme="dark"] .site-menu-links button:focus-visible{background:#1e382c!important;border-color:#56c99a!important;color:#e9f1eb!important}
+:root[data-theme="dark"] .tafsir-topic-marker{background:#274735;color:#a7e7c5}
+.theme-toggle{position:fixed;top:16px;left:18px;z-index:1200;width:44px;height:44px;padding:10px;display:grid;place-items:center;border:1px solid #16805a;border-radius:50%;background:#fff;color:#176b4d;box-shadow:0 3px 12px #173d2f18;cursor:pointer}
+.theme-toggle svg{display:block;width:22px;height:22px;fill:currentColor}
+.theme-toggle:hover,.theme-toggle:focus-visible{background:#eaf5ee;outline:2px solid #89bda2;outline-offset:2px}
+.setup-back-arrow,.quran-back-arrow,.book-back{left:72px!important}
+:root[data-theme="dark"] .theme-toggle{background:#101713;color:#75d5ad;border-color:#45604f}
+:root[data-theme="dark"] .theme-toggle:hover,:root[data-theme="dark"] .theme-toggle:focus-visible{background:#1e382c;color:#e9f1eb}
+@media(max-width:620px){.theme-toggle{top:8px;left:8px}.setup-back-arrow,.quran-back-arrow,.book-back{left:62px!important}}
 </style>
 
 </body></html>
