@@ -112,16 +112,21 @@
     const same = (i, s) => rl[i] === s || uAlt[i] === s || ((alts || {})[i] || []).includes(s);
     const n = R.length, m = T.length;
     const best = Array.from({ length: n + 1 }, () => Array(m + 1).fill(null));
-    best[0][0] = { c: 0 };
-    const relax = (i, j, c, op, pi, pj) => { if (!best[i][j] || c < best[i][j].c) best[i][j] = { c, op, pi, pj }; };
+    best[0][0] = { c: 0, early: 0 };
+    /* عند تساوي كلفة التصحيح، اربط الكلمات المنطوقة بأسبق موضع مطابق.
+       هذا يمنع إزاحة الكلمات المتكررة إلى آية أو موضع لاحق. */
+    const relax = (i, j, c, op, pi, pj, early) => {
+      const old=best[i][j], tie=best[pi][pj].early+early;
+      if(!old||c<old.c-1e-9||(Math.abs(c-old.c)<1e-9&&tie<old.early))best[i][j]={c,early:tie,op,pi,pj};
+    };
     for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) {
       if (!best[i][j]) continue;
       const c = best[i][j].c;
-      if (i < n && j < m) relax(i + 1, j + 1, c + (same(i, tl[j]) ? 0 : loose(R[i].u, T[j].u) ? 0.05 : 0.1 + 1.8 * Math.min(1, distance(rl[i], tl[j]) / Math.max(rl[i].length, tl[j].length))), 'pair', i, j);
-      if (i < n && j + 1 < m && rl[i] === tl[j] + tl[j + 1]) relax(i + 1, j + 2, c, 'pair', i, j);
-      if (i + 1 < n && j < m && rl[i] + rl[i + 1] === tl[j]) relax(i + 2, j + 1, c, 'pair', i, j);
-      if (i < n) relax(i + 1, j, c + 1, 'missing', i, j);
-      if (j < m) relax(i, j + 1, c + 1, 'extra', i, j);
+      if (i < n && j < m) relax(i + 1, j + 1, c + (same(i, tl[j]) ? 0 : loose(R[i].u, T[j].u) ? 0.05 : 0.1 + 1.8 * Math.min(1, distance(rl[i], tl[j]) / Math.max(rl[i].length, tl[j].length))), 'pair', i, j, i);
+      if (i < n && j + 1 < m && rl[i] === tl[j] + tl[j + 1]) relax(i + 1, j + 2, c, 'pair', i, j, i);
+      if (i + 1 < n && j < m && rl[i] + rl[i + 1] === tl[j]) relax(i + 2, j + 1, c, 'pair', i, j, i + i + 1);
+      if (i < n) relax(i + 1, j, c + 1, 'missing', i, j, 0);
+      if (j < m) relax(i, j + 1, c + 1, 'extra', i, j, 0);
     }
     const items = [];
     for (let i = n, j = m; i || j;) {

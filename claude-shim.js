@@ -14,10 +14,10 @@
     return {
       onPartial: sub('partial'), onFinal: sub('final'), onState: sub('state'),
       active: () => state !== 'idle',
-      async start() {
+      async start(opts = {}) {
         if (state !== 'idle') return;
         rec = new SR();
-        rec.lang = 'ar-SA'; rec.continuous = true; rec.interimResults = true;
+        rec.lang = opts.language || 'ar'; rec.continuous = true; rec.interimResults = true;
         reason = undefined;
         rec.onstart = () => setState('listening');
         rec.onresult = ev => {
@@ -33,6 +33,7 @@
           if (e === 'not-allowed' || e === 'service-not-allowed') reason = 'not_granted';
           else if (e === 'network') reason = 'upstream_error';
           else if (e === 'language-not-supported' || e === 'audio-capture') reason = 'unavailable';
+          else if (e === 'no-speech') reason = 'no_speech';
           else if (e === 'aborted') reason = undefined;
         };
         rec.onend = () => { rec = null; setState('idle', reason); };
