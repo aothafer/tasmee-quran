@@ -1070,8 +1070,8 @@
     document.body.classList.add('recitation-screen');
     app.firstElementChild.classList.add('recite-panel');
     const t = $('t'); t.value = keep;
-    on('tAyah', () => recite(true, ''));
-    on('tWord', () => {
+    if ($('tAyah')) on('tAyah', () => recite(true, ''));
+    if ($('tWord')) on('tWord', () => {
       $('tafBox').hidden=true;
       t.value = '';
       let words = simple.trim().split(/\s+/); if (n === 1 && s !== 1 && s !== 9) words = words.slice(4);
