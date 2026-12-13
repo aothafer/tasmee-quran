@@ -1058,8 +1058,7 @@
           <p class="mute" id="dn" role="status"></p>
         </section>
         <aside class="recite-tools" aria-label="أدوات التلاوة">
-          <button type="button" class="alt" id="tAyah">اختبر ضبط الآية</button>
-          <button type="button" class="alt" id="tWord">اختبر ضبط كلمة</button>
+          ${x.tashkeel ? '' : '<button type="button" class="alt" id="tAyah">اختبر ضبط الآية</button><button type="button" class="alt" id="tWord">اختبر ضبط كلمة</button>'}
           <button type="button" class="hint" id="show">لا أتذكر، أظهر الآية</button>
           <button type="button" class="alt" id="tafBtn">تفسير الآية</button>
           <div id="tafBox" hidden></div>
@@ -1073,11 +1072,11 @@
     const t = $('t'); t.value = keep;
     on('tAyah', () => recite(true, ''));
     on('tWord', () => {
+      $('tafBox').hidden=true;
       t.value = '';
       let words = simple.trim().split(/\s+/); if (n === 1 && s !== 1 && s !== 9) words = words.slice(4);
       words = words.filter(w => /[ء-يٱ]/.test(w));
-      const uthWords = uthmani.split(/\s+/);
-      $('out').innerHTML = `<p class="mute">اختر كلمة لاختبار ضبطها:</p><div class="recite-word-picker">${words.map((w, i) => `<button type="button" data-word="${i}">${esc(uthWords[um[i]] || w)}</button>`).join('')}</div>`;
+      $('out').innerHTML = `<p class="mute">اختر كلمة لاختبار ضبطها:</p><div class="recite-word-picker">${words.map((w, i) => `<button type="button" data-word="${i}">${esc(plain(w))}</button>`).join('')}</div>`;
       $('out').querySelectorAll('[data-word]').forEach(b => { b.onclick = () => wordTest(+b.dataset.word, () => recite(withT, '')); });
     });
     app.querySelectorAll('[data-k]').forEach(b => { b.onpointerdown = e => e.preventDefault(); b.onclick = () => { t.setRangeText(KEYS[b.dataset.k][0], t.selectionStart, t.selectionEnd, 'end'); t.focus(); }; });
@@ -1227,7 +1226,7 @@
       recite();
     });
     on('tafBtn', () => {const box=$('tafBox');box.hidden=!box.hidden;if(!box.hidden&&!box.dataset.loaded){box.dataset.loaded='1';mountTafsir(s + ':' + n, box, true);}});
-    on('show', () => { st.tried = true; seen(); miss(); forgot(); $('tafBox').hidden=true; $('out').innerHTML = `<p class="mushaf">${withT?uthmani:plain(uthmani)}</p>`; });
+    on('show', () => { st.tried = true; seen(); miss(); forgot(); $('tafBox').hidden=true; $('out').innerHTML = `<p class="mushaf">${withT?uthmani:plain(uthmani)}</p><div class="row verse-save-actions"><button type="button" class="alt" id="showSaveError">إضافة إلى دفتر أخطائي</button><button type="button" class="alt" id="showSaveNote">إضافة إلى دفتر ملاحظاتي</button></div>`;$('showSaveError').onclick=()=>openAyahSelector(s,n,'errors');$('showSaveNote').onclick=()=>openAyahOptions(`${s}:${n}`,'mushaf','notes'); });
     on('next', () => {
       if (!st.solved) miss();
       if (!st.tried) forgot();
