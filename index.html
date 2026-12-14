@@ -161,6 +161,22 @@ body.setup-screen .setup-panel button#go{width:max-content;min-width:0;padding:9
 <script charset="utf-8" src="check.js"></script>
 <script charset="utf-8" src="app.js"></script>
 <script charset="utf-8" src="buttons.js"></script>
+<script>
+/* Reveal a recovery screen if startup scripts stall before rendering. */
+window.setTimeout(function () {
+  if (!document.body.classList.contains('welcome-pending')) return;
+  document.body.classList.remove('welcome-pending', 'welcome-active', 'welcome-revealed');
+  document.body.classList.add('setup-screen');
+  var app = document.getElementById('app');
+  if (!app || app.querySelector('.setup-panel')) return;
+  app.innerHTML = '<section class="setup-panel"><h2>تعذّر فتح الصفحة</h2><p>أعيدي تحميل الصفحة. إذا استمرت المشكلة، ارجعي للبداية لمسح حالة الجلسة المحفوظة.</p><div class="row"><button type="button" class="main" id="retryStartup">إعادة المحاولة</button><button type="button" id="resetStartup">العودة للبداية</button></div></section>';
+  document.getElementById('retryStartup').addEventListener('click', function () { location.reload(); });
+  document.getElementById('resetStartup').addEventListener('click', function () {
+    try { sessionStorage.removeItem('tasmee-current-view-v1'); } catch (e) {}
+    location.reload();
+  });
+}, 12000);
+</script>
 
 
 <style>
