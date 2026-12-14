@@ -8,7 +8,7 @@
     get() { try { return JSON.parse(localStorage.getItem('tasmee')) || {}; } catch (e) { return {}; } },
     set(v) { try { localStorage.setItem('tasmee', JSON.stringify(v)); } catch (e) {} }
   };
-  const h = (html) => { document.querySelector('[data-global-ayah-modal]')?.remove(); document.body.classList.remove('setup-screen', 'recitation-screen', 'session-summary', 'notebook-screen', 'quran-screen'); app.innerHTML = '<section>' + html + '</section>'; };
+  const h = (html) => { document.querySelector('[data-global-ayah-modal]')?.remove(); document.body.classList.remove('setup-screen', 'recitation-screen', 'session-summary', 'notebook-screen', 'quran-screen'); app.innerHTML = '<section>' + html + '</section>'; Promise.resolve().then(saveAppState); };
   const $ = id => document.getElementById(id);
   const on = (id, fn) => { $(id).onclick = fn; };
   const suraAyat = s => Q.ayat.filter(a => a[0] === s);
@@ -804,6 +804,8 @@
         else if (saved.shown) $('show')?.click();
         else if (saved.wordPicker) $('tWord')?.click();
       }
+    } else if (saved.view === 'recitation') {
+      setup();
     } else if (saved.view === 'summary' && session) summary(summaryPageIndex);
     else if (saved.view === 'mushaf') mushafView();
     else if (saved.view === 'search') { searchView(); if (rd.q) $('rFind').click(); }
@@ -1484,5 +1486,11 @@
   document.addEventListener('change', saveAppState);
   document.addEventListener('click', () => window.setTimeout(saveAppState, 0));
   window.addEventListener('pagehide', saveAppState);
-  if (!restoreAppState()) welcome();
+  try {
+    if (!restoreAppState()) welcome();
+  } catch (error) {
+    console.error('تعذّرت استعادة الصفحة المحفوظة:', error);
+    try { sessionStorage.removeItem(appStateKey); } catch (e) {}
+    setup();
+  }
 })();
