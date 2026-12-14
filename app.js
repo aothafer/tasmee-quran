@@ -762,9 +762,19 @@
         };
       }
       if (currentView === 'recitation') {
-        saved.text = $('t')?.value || '';
         const out = $('out');
+        const inputText = $('t')?.value || '';
         saved.checked = session?.whole ? !!$('sumV') : !!out?.querySelector('.feedback-title, #saveVerseError');
+        const currentAyah = session?.list?.[session.ai];
+        saved.restoreKey = session ? `${session.s}:${session.pi}:${session.whole ? 'page' : ayahRef(currentAyah)}` : '';
+        let previous = null;
+        try { previous = JSON.parse(sessionStorage.getItem(appStateKey) || 'null'); } catch (e) {}
+        const sameRestoreTarget = previous?.restoreKey === saved.restoreKey;
+        saved.restoreText = saved.checked
+          ? (inputText.trim() || (sameRestoreTarget ? previous?.restoreText || previous?.text || '' : ''))
+          : '';
+        /* لا نعيد نص التسجيل إلى خانة التلاوة بعد التحديث؛ نحتفظ به فقط لإعادة عرض التصحيح المحفوظ. */
+        saved.text = '';
         saved.revealed = !!out?.querySelector('.feedback-answer');
         saved.shown = !!out?.querySelector('#showSaveError');
         saved.wordPicker = !!out?.querySelector('.recite-word-picker');
@@ -805,16 +815,22 @@
       if (values.to) $('to').value = values.to;
       saveAppState();
     } else if (saved.view === 'recitation' && session && session.list.length) {
+      const restoreText = saved.restoreText || (saved.checked ? saved.text || '' : '');
       if (session.whole) {
-        pageWhole(saved.text || '');
-        if (saved.checked) $('check').click();
+        pageWhole(restoreText);
+        if (saved.checked && restoreText) {
+          $('check').click();
+          $('t').value = '';
+        }
       } else {
-        recite(reciteOverride === null ? undefined : reciteOverride, saved.text || '', saved.checked);
-        if (saved.revealed) $('ans')?.click();
-        else if (saved.shown) $('show')?.click();
-        else if (saved.wordPicker) $('tWord')?.click();
+        recite(reciteOverride === null ? undefined : reciteOverride, restoreText, !!saved.checked && !!restoreText);
+        if (restoreText) $('t').value = '';
+        if (!restoreText && saved.revealed) $('ans')?.click();
+        else if (!restoreText && saved.shown) $('show')?.click();
+        else if (!restoreText && saved.wordPicker) $('tWord')?.click();
       }
     } else if (saved.view === 'recitation') {
+      /* جلسة غير مكتملة: ارجع إلى نفس إعدادات الورد بدل شاشة فارغة. */
       setup();
     } else if (saved.view === 'summary' && session) summary(summaryPageIndex);
     else if (saved.view === 'mushaf') mushafView();
@@ -1500,15 +1516,28 @@
     if (!restoreAppState()) welcome();
   } catch (error) {
     console.error('تعذّرت استعادة الصفحة المحفوظة:', error);
-    try { sessionStorage.removeItem(appStateKey); } catch (e) {}
+    let failedState = null;
+    try { failedState = JSON.parse(sessionStorage.getItem(appStateKey) || 'null'); } catch (e) {}
+    /* احتفظ بالتقدم وحاول إعادة رسم نفس موضع التلاوة، مع خانة تسجيل فارغة. */
+    if (failedState?.view === 'recitation' && session?.list?.length) {
+      try {
+        if (session.whole) pageWhole('');
+        else recite(reciteOverride === null ? undefined : reciteOverride, '', false);
+        saveAppState();
+        return;
+      } catch (resumeError) {
+        console.error('تعذّرت إعادة رسم موضع التلاوة:', resumeError);
+      }
+    }
     try {
       setup();
     } catch (recoveryError) {
       console.error('تعذّر عرض صفحة الإعدادات:', recoveryError);
-      currentView = 'setup';
+      currentView = failedState?.view || 'setup';
       document.body.classList.remove('welcome-active', 'welcome-pending', 'welcome-revealed', 'recitation-screen', 'session-summary', 'notebook-screen', 'quran-screen');
       document.body.classList.add('setup-screen');
-      app.innerHTML = '<section class="setup-panel" dir="rtl"><h2>تعذّرت استعادة صفحة التلاوة</h2><p class="mute">حالة الجلسة المحفوظة غير صالحة. أعيدي تحميل الموقع لبدء جلسة جديدة.</p><button type="button" class="main" id="clearBrokenSession">العودة إلى البداية</button></section>';
+      app.innerHTML = '<section class="setup-panel" dir="rtl"><h2>تعذّر فتح الصفحة المحفوظة</h2><p class="mute">احتفظنا ببيانات التلاوة. أعيدي المحاولة، أو اختاري العودة للبداية لمسح الجلسة.</p><div class="row"><button type="button" class="main" id="retrySavedPage">إعادة فتح الصفحة</button><button type="button" id="clearBrokenSession">مسح الجلسة والبدء من البداية</button></div></section>';
+      document.getElementById('retrySavedPage').onclick = () => location.reload();
       document.getElementById('clearBrokenSession').onclick = () => {
         try { sessionStorage.removeItem(appStateKey); } catch (e) {}
         location.reload();
