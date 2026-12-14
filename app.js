@@ -2,7 +2,17 @@
   const app = document.getElementById('app');
   let Q;
   try { Q = window.QURAN_DATA || await (await fetch('quran.json')).json(); }
-  catch (e) { app.innerHTML = '<section>تعذّر تحميل المصحف. تحقّق من اتصالك بالإنترنت ثم حدّث الصفحة.</section>'; return; }
+  catch (e) {
+    document.body.classList.remove('welcome-pending', 'welcome-active', 'welcome-revealed');
+    document.body.classList.add('setup-screen');
+    app.innerHTML = '<section class="setup-panel"><h2>تعذّر تحميل بيانات المصحف</h2><p>تحقّق من اتصال الإنترنت ثم حاولي مرة أخرى.</p><div class="row"><button type="button" class="main" id="retryQuranLoad">إعادة المحاولة</button><button type="button" id="resetQuranLoad">العودة للبداية</button></div></section>';
+    document.getElementById('retryQuranLoad').addEventListener('click', () => location.reload());
+    document.getElementById('resetQuranLoad').addEventListener('click', () => {
+      try { sessionStorage.removeItem('tasmee-current-view-v1'); } catch (storageError) {}
+      location.reload();
+    });
+    return;
+  }
   const ar = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
   const store = {
     get() { try { return JSON.parse(localStorage.getItem('tasmee')) || {}; } catch (e) { return {}; } },
