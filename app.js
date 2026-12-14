@@ -16,6 +16,7 @@
   const sessionPageAyat = (x, page) => (x.ayahRange || suraAyat(x.s)).filter(a => a[2] === page);
   const name = s => Q.names[s - 1];
   let session, dict = null, dictOff = null, smp = null, noLang = false, currentView='welcome', searchReturn='welcome';
+  let reciteOverride = null, summaryPageIndex = 0;
   const smpReady = (async () => { try { if (window.claude) smp = await claude.use('sample'); } catch (e) {} })();
   const dictReady = (async () => { try { if (window.claude) dict = await claude.use('dictation'); } catch (e) {} })();
   const plain = t => String(t).replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '').replace(/ٱ/g, 'ا');
@@ -722,6 +723,96 @@
     else applyTheme('light');
     themeButton.onclick=()=>applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
   }
+
+  const appStateKey = 'tasmee-current-view-v1';
+  const ayahRef = a => a ? `${a[0]}:${a[1]}` : null;
+  const ayahFromRef = ref => {
+    if (!ref) return null;
+    const [s, n] = String(ref).split(':').map(Number);
+    return Q.ayat.find(a => a[0] === s && a[1] === n) || null;
+  };
+  function saveAppState() {
+    try {
+      const saved = { view: currentView, searchReturn, page: rd.page,
+        q: $('rQ')?.value || $('mushafSearchQ')?.value || rd.q, sel: rd.sel,
+        reciteOverride, summaryPageIndex };
+      if (currentView === 'setup') {
+        saved.setup = Object.fromEntries(['sura', 'tash', 'view', 'mode', 'from', 'to'].map(id => [id, $(id)?.value || '']));
+      }
+      if (session) {
+        const x = session;
+        saved.session = {
+          s: x.s, pages: x.pages, ayahRange: x.ayahRange ? x.ayahRange.map(ayahRef) : null,
+          pi: x.pi, ai: x.ai, first: x.first, total: x.total, tashkeel: x.tashkeel,
+          voice: x.voice, whole: x.whole, mixed: !!x.mixed, reviewOnly: !!x.reviewOnly,
+          review: (x.review || []).map(ayahRef), errors: (x.errors || []).map(ayahRef),
+          forgot: (x.forgot || []).map(ayahRef), seen: (x.seen || []).map(ayahRef),
+          results: [...(x.results || new Map())].map(([a, v]) => [ayahRef(a), v]),
+          sts: [...(x.sts || new Map())].map(([a, v]) => [ayahRef(a), v])
+        };
+      }
+      if (currentView === 'recitation') {
+        saved.text = $('t')?.value || '';
+        const out = $('out');
+        saved.checked = session?.whole ? !!$('sumV') : !!out?.querySelector('.feedback-title, #saveVerseError');
+        saved.revealed = !!out?.querySelector('.feedback-answer');
+        saved.shown = !!out?.querySelector('#showSaveError');
+        saved.wordPicker = !!out?.querySelector('.recite-word-picker');
+      }
+      sessionStorage.setItem(appStateKey, JSON.stringify(saved));
+    } catch (e) {}
+  }
+
+  function restoreAppState() {
+    let saved;
+    try { saved = JSON.parse(sessionStorage.getItem(appStateKey) || 'null'); } catch (e) { return false; }
+    if (!saved || !saved.view) return false;
+    rd.page = Math.min(604, Math.max(1, Number(saved.page) || 1));
+    rd.q = saved.q || ''; rd.sel = saved.sel || null; searchReturn = saved.searchReturn || 'welcome';
+    reciteOverride = saved.reciteOverride ?? null; summaryPageIndex = Number(saved.summaryPageIndex) || 0;
+    if (saved.session) {
+      const v = saved.session, pages = (v.pages || []).map(Number).filter(Number.isFinite);
+      const x = session = {
+        s: +v.s, all: pagesOf(+v.s), pages, ayahRange: v.ayahRange ? v.ayahRange.map(ayahFromRef).filter(Boolean) : null,
+        pi: Math.max(0, Math.min(pages.length - 1, +v.pi || 0)), ai: Math.max(0, +v.ai || 0),
+        first: +v.first || 0, total: +v.total || 0, tashkeel: !!v.tashkeel, voice: !!v.voice, whole: !!v.whole,
+        mixed: !!v.mixed, reviewOnly: !!v.reviewOnly,
+        review: (v.review || []).map(ayahFromRef).filter(Boolean), errors: (v.errors || []).map(ayahFromRef).filter(Boolean),
+        forgot: (v.forgot || []).map(ayahFromRef).filter(Boolean), seen: (v.seen || []).map(ayahFromRef).filter(Boolean),
+        results: new Map((v.results || []).map(([ref, result]) => [ayahFromRef(ref), result]).filter(([a]) => a)),
+        sts: new Map((v.sts || []).map(([ref, status]) => [ayahFromRef(ref), status]).filter(([a]) => a))
+      };
+      x.list = pages.length ? sessionPageAyat(x, pages[x.pi]) : [];
+      x.ai = Math.min(x.ai, Math.max(0, x.list.length - 1));
+    }
+    if (saved.view === 'welcome') welcome();
+    else if (saved.view === 'setup') {
+      setup();
+      const values = saved.setup || {};
+      if (values.sura) { $('sura').value = values.sura; $('sura').dispatchEvent(new Event('change')); }
+      for (const id of ['tash', 'view', 'mode']) if (values[id]) { $(id).value = values[id]; $(id).dispatchEvent(new Event('change')); }
+      if (values.from) $('from').value = values.from;
+      if (values.to) $('to').value = values.to;
+      saveAppState();
+    } else if (saved.view === 'recitation' && session && session.list.length) {
+      if (session.whole) {
+        pageWhole(saved.text || '');
+        if (saved.checked) $('check').click();
+      } else {
+        recite(reciteOverride === null ? undefined : reciteOverride, saved.text || '', saved.checked);
+        if (saved.revealed) $('ans')?.click();
+        else if (saved.shown) $('show')?.click();
+        else if (saved.wordPicker) $('tWord')?.click();
+      }
+    } else if (saved.view === 'summary' && session) summary(summaryPageIndex);
+    else if (saved.view === 'mushaf') mushafView();
+    else if (saved.view === 'search') { searchView(); if (rd.q) $('rFind').click(); }
+    else if (saved.view === 'mistakes') notebook();
+    else if (saved.view === 'notes') notesView(true);
+    else welcome();
+    return true;
+  }
+
   function welcome() {
     currentView='welcome';
     stopDict();
@@ -850,8 +941,8 @@
       };
       const WHY = { not_granted: ['لم يُسمح للصفحة باستخدام الميكروفون.', true], dismissed: ['أُغلق طلب الإذن. اضغط مرة أخرى واسمح باستخدام الميكروفون.', false], rate_limited: ['الخدمة مشغولة الآن. حاول بعد قليل.', false], upstream_error: ['حدثت مشكلة في الميكروفون أو في تحويل الصوت إلى نص. حاول مرة أخرى.', false], unavailable: ['التعرّف الصوتي غير متاح الآن. اكتب الآية يدويًا.', false], no_speech: ['لم يلتقط المتصفح كلامًا. تحقّق من الميكروفون ثم حاول مرة أخرى.', false], hidden: ['توقف التسجيل لأن الصفحة لم تعد ظاهرة.', false] };
       const offs = [
-        dict.onPartial(e => { if (e.text) { interimText=e.text.trim();t.value=[baseText,finalText,interimText].filter(Boolean).join(' ');say('جارٍ تفريغ التلاوة في خانة الكتابة…'); } }),
-        dict.onFinal(e => { heard = true;interimText='';finalText=[finalText,e.text.trim()].filter(Boolean).join(' ');t.value=[baseText,finalText].filter(Boolean).join(' ');say('ظهر النص المفرّغ في الخانة. راجعه قبل تصحيح الصفحة؛ فقد يخطئ التعرّف الصوتي.'); }),
+        dict.onPartial(e => { if (e.text) { interimText=e.text.trim();t.value=[baseText,finalText,interimText].filter(Boolean).join(' ');saveAppState();say('جارٍ تفريغ التلاوة في خانة الكتابة…'); } }),
+        dict.onFinal(e => { heard = true;interimText='';finalText=[finalText,e.text.trim()].filter(Boolean).join(' ');t.value=[baseText,finalText].filter(Boolean).join(' ');saveAppState();say('ظهر النص المفرّغ في الخانة. راجعه قبل تصحيح الصفحة؛ فقد يخطئ التعرّف الصوتي.'); }),
         dict.onState(e => {
           mic.textContent = e.state === 'idle' ? 'اتلُ بصوتك' : e.state === 'starting' ? 'جارٍ فتح الميكروفون…' : 'إيقاف التسجيل';
           if (e.state === 'starting') { heard = false;baseText=t.value.trimEnd();finalText='';interimText='';say('جارٍ فتح الميكروفون… لو ظهر سؤال إذن، وافق.'); }
@@ -862,6 +953,7 @@
             if (w) say(w[0], w[1]);
             else say(heard ? 'النص المفرّغ ظاهر في الخانة. راجعه وصحّحه قبل مراجعة الورد؛ فقد يخطئ المتصفح في التعرّف على الكلام.' : 'لم يُلتقط صوت. حاول مرة أخرى واقترب من الميكروفون.');
           }
+          saveAppState();
         })
       ];
       dictOff = () => {offs.forEach(f => f());t.removeEventListener('input',syncTypedText);};
@@ -1046,6 +1138,7 @@
 
   function recite(over, keepText, auto) {
     currentView='recitation';
+    reciteOverride = over === undefined ? null : over;
     const x = session, a = x.list[x.ai], [s, n, page, uthmani, simple, alts, um] = a;
     const withT = over === undefined ? x.tashkeel : over; /* الضبط في هذه الآية فقط */
     const voice = !!x.voice && !withT;
@@ -1288,7 +1381,7 @@
     });
   }
 
-  function summary() {
+  function summary(startPage = 0) {
     currentView='summary';
     stopDict();
     const x = session;
@@ -1297,7 +1390,8 @@
     const wrong = all.filter(a => x.errors.includes(a));
     const right = all.filter(a => !x.errors.includes(a));
     const pages = [...new Set(all.map(a => a[2]))].sort((a,b) => a-b);
-    let pageIndex = 0;
+    let pageIndex = Math.max(0, Math.min(pages.length - 1, Number(startPage) || 0));
+    summaryPageIndex = pageIndex;
     const text = `آخر جلسة: سورة ${name(x.s)}، أُتقنت ${ar(x.first)} آية من أصل ${ar(x.total)} من المحاولة الأولى.`;
     if (x.total && !x.mixed) store.set({ ...store.get(), last: text });
     h(`<h2>انتهت الجلسة</h2>
@@ -1322,8 +1416,8 @@
     };
     if (all.length) {
       renderPage();
-      on('summaryPrev', () => { if (pageIndex) { pageIndex--; renderPage(); } });
-      on('summaryNext', () => { if (pageIndex < pages.length - 1) { pageIndex++; renderPage(); } });
+      on('summaryPrev', () => { if (pageIndex) { pageIndex--; summaryPageIndex = pageIndex; renderPage(); } });
+      on('summaryNext', () => { if (pageIndex < pages.length - 1) { pageIndex++; summaryPageIndex = pageIndex; renderPage(); } });
     }
     on('summaryMistakes', notebook);
     on('summaryNotes', () => notesView({ id: null, refs: [], text: '' }));
@@ -1386,5 +1480,9 @@
   }
 
   setupSiteMenu();
-  welcome();
+  document.addEventListener('input', saveAppState);
+  document.addEventListener('change', saveAppState);
+  document.addEventListener('click', () => window.setTimeout(saveAppState, 0));
+  window.addEventListener('pagehide', saveAppState);
+  if (!restoreAppState()) welcome();
 })();
