@@ -1491,6 +1491,18 @@
   } catch (error) {
     console.error('تعذّرت استعادة الصفحة المحفوظة:', error);
     try { sessionStorage.removeItem(appStateKey); } catch (e) {}
-    setup();
+    try {
+      setup();
+    } catch (recoveryError) {
+      console.error('تعذّر عرض صفحة الإعدادات:', recoveryError);
+      currentView = 'setup';
+      document.body.classList.remove('welcome-active', 'welcome-pending', 'welcome-revealed', 'recitation-screen', 'session-summary', 'notebook-screen', 'quran-screen');
+      document.body.classList.add('setup-screen');
+      app.innerHTML = '<section class="setup-panel" dir="rtl"><h2>تعذّرت استعادة صفحة التلاوة</h2><p class="mute">حالة الجلسة المحفوظة غير صالحة. أعيدي تحميل الموقع لبدء جلسة جديدة.</p><button type="button" class="main" id="clearBrokenSession">العودة إلى البداية</button></section>';
+      document.getElementById('clearBrokenSession').onclick = () => {
+        try { sessionStorage.removeItem(appStateKey); } catch (e) {}
+        location.reload();
+      };
+    }
   }
 })();
