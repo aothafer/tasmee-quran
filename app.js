@@ -221,7 +221,7 @@
   }
 
   function reviewSession(list) {
-    session = { s: list[0][0], all: [], list, pages: [0], pi: 0, ai: 0, first: 0, total: 0, review: [], errors: [], forgot: [], results: new Map(), mixed: true, voice: !!store.get().voice, tashkeel: store.get().tash !== false && !store.get().voice };
+    session = { s: list[0][0], all: [], list, pages: [0], pi: 0, ai: 0, first: 0, total: 0, review: [], errors: [], forgot: [], results: new Map(), mixed: true, reviewOnly: true, voice: !!store.get().voice, tashkeel: store.get().tash !== false && !store.get().voice };
     recite();
   }
 
@@ -457,10 +457,21 @@
     if(!modal){document.body.insertAdjacentHTML('beforeend','<div id="ayahActionModal" class="ayah-action-backdrop" data-global-ayah-modal hidden></div>');modal=$('ayahActionModal');}
     modal.innerHTML=`<section class="ayah-action-dialog page-answer-dialog" role="dialog" aria-modal="true" aria-labelledby="pageAnswerTitle"><header class="ayah-action-head"><h2 id="pageAnswerTitle">سورة ${esc(name(s))}، الآية ${ar(n)}</h2><button type="button" class="alt" id="pageAnswerClose">إغلاق</button></header><button type="button" class="recite-mic page-answer-mic" id="pageAnswerMic" hidden>اتلُ بصوتك</button><label class="page-answer-label" for="pageAnswerInput">صحّح الآية هنا</label><textarea id="pageAnswerInput" class="page-answer-input mushaf" aria-label="صحّح الآية هنا" spellcheck="false" autocomplete="off" autocorrect="off"></textarea><p class="mute" id="pageAnswerStatus" role="status"></p><div class="page-answer-actions"><button type="button" class="main" id="pageAnswerCheck">إعادة التصحيح</button><button type="button" class="hint" id="pageAnswerReveal">أظهر الإجابة</button><button type="button" class="alt" id="pageAnswerError">إضافة إلى دفتر أخطائي</button><button type="button" class="alt" id="pageAnswerNote">إضافة إلى دفتر ملاحظاتي</button></div><div class="page-answer-reveal" id="pageAnswerRevealContent" hidden><h3>الإجابة الصحيحة</h3><div class="mushaf page-answer-verse">${answer}</div><h3>ملخص الأخطاء</h3>${summary}<button type="button" class="alt page-answer-tafsir-button" id="pageAnswerTafsir">تفسير الآية</button></div></section>`;
     const input=modal.querySelector('#pageAnswerInput');input.value=draft;
+    const pageInput=$('t'),pageMic=$('mic');
     modal.hidden=false;
-    if(dictOff){dictOff();dictOff=null;}mountDictation(input,withT,{mic:'pageAnswerMic',status:'pageAnswerStatus'});
-    const close=()=>{if(dictOff){dictOff();dictOff=null;}if(dict&&dict.active())dict.stop().catch(()=>{});document.querySelector('#pageAnswerTafsirModal')?.remove();modal.hidden=true;};
-    modal.onclick=e=>{if(e.target===modal||e.target.closest('#pageAnswerClose')){close();return;}if(e.target.closest('#pageAnswerCheck')){const result=Tasmee.check(s,n,a[4],a[5],input.value,a[3],a[6],{noTashkeel:!withT}),status=$('pageAnswerStatus');onReview?.(result.items,result);status.textContent=result.ok?'أحسنت، بارك الله عليك.':'ما زالت في الآية مواضع تحتاج إلى تصحيح؛ راجعها ثم أعد التصحيح.';status.classList.toggle('page-answer-success',result.ok);status.classList.toggle('page-answer-retry',!result.ok);return;}if(e.target.closest('#pageAnswerReveal')){const box=modal.querySelector('#pageAnswerRevealContent');box.hidden=!box.hidden;return;}if(e.target.closest('#pageAnswerTafsir')){const overlay=document.createElement('div');overlay.id='pageAnswerTafsirModal';overlay.className='ayah-action-backdrop page-answer-tafsir-backdrop';overlay.innerHTML=`<section class="ayah-action-dialog page-answer-tafsir-dialog" role="dialog" aria-modal="true" aria-labelledby="pageTafsirTitle"><header class="ayah-action-head"><h2 id="pageTafsirTitle">تفسير الآية</h2><button type="button" class="alt" id="pageTafsirClose">إغلاق</button></header><div class="ayah-tafsir-box" id="pageAnswerTafsirBox"><p class="mute">جارٍ تحميل التفسير الميسّر…</p></div></section>`;document.body.append(overlay);overlay.onclick=ev=>{if(ev.target===overlay||ev.target.closest('#pageTafsirClose'))overlay.remove();};mountTafsir(ref,overlay.querySelector('#pageAnswerTafsirBox'),true);return;}if(e.target.closest('#pageAnswerError')){close();openAyahSelector(s,n,'errors');return;}if(e.target.closest('#pageAnswerNote')){close();openAyahOptions(ref,'mushaf','notes');}};
+    const waitUntilIdle=()=>new Promise(resolve=>{
+      if(!dict||!dict.active()){resolve();return;}
+      let off=()=>{},timer;
+      const finish=()=>{clearTimeout(timer);off();resolve();};
+      off=dict.onState(e=>{if(e.state==='idle')finish();});
+      timer=setTimeout(finish,5000);
+      dict.stop().catch(finish);
+    });
+    const pausePageDictation=async()=>{await waitUntilIdle();if(dictOff){dictOff();dictOff=null;}if(pageMic){delete pageMic.dataset.on;pageMic.textContent='اتلُ بصوتك';pageMic.onclick=null;}if(!modal.hidden)await mountDictation(input,withT,{mic:'pageAnswerMic',status:'pageAnswerStatus'});};
+    const micReady=pausePageDictation();
+    let closing=false;
+    const close=async()=>{if(closing)return;closing=true;await micReady;await waitUntilIdle();if(dictOff){dictOff();dictOff=null;}const modalMic=modal.querySelector('#pageAnswerMic');if(modalMic){delete modalMic.dataset.on;modalMic.textContent='اتلُ بصوتك';}document.querySelector('#pageAnswerTafsirModal')?.remove();modal.hidden=true;if(pageInput?.isConnected&&pageMic?.isConnected){delete pageMic.dataset.on;pageMic.textContent='اتلُ بصوتك';await mountDictation(pageInput,withT);}};
+    modal.onclick=async e=>{if(e.target===modal||e.target.closest('#pageAnswerClose')){await close();return;}if(e.target.closest('#pageAnswerCheck')){const result=Tasmee.check(s,n,a[4],a[5],input.value,a[3],a[6],{noTashkeel:!withT}),status=$('pageAnswerStatus');onReview?.(result.items,result);status.textContent=result.ok?'أحسنت، بارك الله عليك.':'ما زالت في الآية مواضع تحتاج إلى تصحيح؛ راجعها ثم أعد التصحيح.';status.classList.toggle('page-answer-success',result.ok);status.classList.toggle('page-answer-retry',!result.ok);return;}if(e.target.closest('#pageAnswerReveal')){const box=modal.querySelector('#pageAnswerRevealContent');box.hidden=!box.hidden;return;}if(e.target.closest('#pageAnswerTafsir')){const overlay=document.createElement('div');overlay.id='pageAnswerTafsirModal';overlay.className='ayah-action-backdrop page-answer-tafsir-backdrop';overlay.innerHTML=`<section class="ayah-action-dialog page-answer-tafsir-dialog" role="dialog" aria-modal="true" aria-labelledby="pageTafsirTitle"><header class="ayah-action-head"><h2 id="pageTafsirTitle">تفسير الآية</h2><button type="button" class="alt" id="pageTafsirClose">إغلاق</button></header><div class="ayah-tafsir-box" id="pageAnswerTafsirBox"><p class="mute">جارٍ تحميل التفسير الميسّر…</p></div></section>`;document.body.append(overlay);overlay.onclick=ev=>{if(ev.target===overlay||ev.target.closest('#pageTafsirClose'))overlay.remove();};mountTafsir(ref,overlay.querySelector('#pageAnswerTafsirBox'),true);return;}if(e.target.closest('#pageAnswerError')){await close();openAyahSelector(s,n,'errors');return;}if(e.target.closest('#pageAnswerNote')){await close();openAyahOptions(ref,'mushaf','notes');}};
   }
 
   function openAyahOptions(ref, returnTo = 'mushaf', initialMode = 'actions') {
@@ -822,7 +833,7 @@
     });
   }
   function mountDictation(t, withT, targets = {}) {
-    dictReady.then(() => {
+    return dictReady.then(() => {
       const mic = $(targets.mic || 'mic');
       const dn = $(targets.status || 'dn'); let heard = false;
       if (!mic) return;
@@ -831,7 +842,8 @@
       if (mic.dataset.on) return;
       mic.dataset.on = '1';
       let baseText=t.value.trimEnd(),finalText='',interimText='';
-      t.addEventListener('input',()=>{baseText=t.value.trimEnd();finalText='';interimText='';});
+      const syncTypedText=()=>{baseText=t.value.trimEnd();finalText='';interimText='';};
+      t.addEventListener('input',syncTypedText);
       const say = (txt, perm) => {
         dn.textContent = txt;
         if (perm) { const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'alt'; pb.textContent = 'افتح صلاحيات الصفحة'; pb.onclick = async () => { try { const pm = await claude.use('permissions'); await pm.manage(); } catch (e) {} }; dn.append(' ', pb); }
@@ -852,7 +864,7 @@
           }
         })
       ];
-      dictOff = () => offs.forEach(f => f());
+      dictOff = () => {offs.forEach(f => f());t.removeEventListener('input',syncTypedText);};
       mic.onclick = () => {
         if (dict.active()) { dict.stop().catch(() => {}); return; }
         const opts = noLang ? undefined : { language: 'ar' };
@@ -1231,6 +1243,7 @@
       if (!st.solved) miss();
       if (!st.tried) forgot();
       if (++x.ai < x.list.length) recite();
+      else if (x.reviewOnly) summary();
       else if (++x.pi < x.pages.length) { const page = x.pages[x.pi]; x.list = sessionPageAyat(x, page); x.ai = 0; if (x.whole) pageWhole(); else recite(); }
       else summary();
     });
