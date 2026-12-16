@@ -140,6 +140,9 @@
     audio.onended = () => {
       if (st !== mine) return;
       if (st.index < st.ayat.length - 1) { go(st.index + 1); return; }
+      /* انتهت السورة: ننتقل إلى التالية إن وُجدت، ويبدأ الشريط من جديد */
+      const more = st.opt.next?.(st.ayat[st.index]);
+      if (more?.length) { st.ayat = more; st.real = []; go(0); return; }
       st.done = true; setPlaying(false);
       el('.hz-status').textContent = 'انتهت التلاوة.';
     };
@@ -164,6 +167,7 @@
     bar?.remove(); bar = null;
     document.body.classList.remove('husary-open');
     if (old.opt.button?.isConnected) old.opt.button.textContent = old.opt.label;
+    old.opt.onStop?.();
   }
 
   window.HusaryPlayer = { play, stop, wrapWords, isFrom: button => !!st && st.opt.button === button };

@@ -412,7 +412,7 @@
     };
     const updateSelectionTools=()=>{const tools=$('mushafSelectionTools'),button=$('mushafSelectMode'),count=mushafSelectedRefs.size;if(!tools)return;tools.hidden=!mushafSelecting;button.setAttribute('aria-pressed',String(mushafSelecting));button.textContent=mushafSelecting?'تحديد الآيات مفعّل':'تحديد آيات';$('mushafSelectionCount').textContent=count?`تم تحديد ${countWord(count)}. اختاري آيات متتابعة أو من صفحات مختلفة.`:'اضغطي على الآيات التي تريدين اختبارها.';$('mushafQuizSelected').disabled=!count;};
     $('mushafSelectMode').onclick=()=>{mushafSelecting=!mushafSelecting;if(!mushafSelecting)mushafSelectedRefs.clear();updateSelectionTools();renderPage();};
-    $('mushafSurahAudio').onclick=()=>{const button=$('mushafSurahAudio');if(window.HusaryPlayer?.isFrom(button)){stopHusaryPlayback();updateAudioLabel();return;}const from=husaryStart(),suras=new Set(Q.ayat.filter(a=>a[2]===rd.page&&Q.ayat.indexOf(a)>=Q.ayat.indexOf(from)).map(a=>a[0]));playHusaryAyat(Q.ayat.filter(a=>suras.has(a[0])),button,from);};
+    $('mushafSurahAudio').onclick=()=>{const button=$('mushafSurahAudio');if(window.HusaryPlayer?.isFrom(button)){stopHusaryPlayback();updateAudioLabel();return;}const from=husaryStart(),suras=new Set(Q.ayat.filter(a=>a[2]===rd.page&&Q.ayat.indexOf(a)>=Q.ayat.indexOf(from)).map(a=>a[0]));playHusaryAyat(Q.ayat.filter(a=>suras.has(a[0])),button,from,{next:last=>last[0]<114?suraAyat(last[0]+1):null,onStop:updateAudioLabel});};
     $('mushafCancelSelection').onclick=()=>{mushafSelecting=false;mushafSelectedRefs.clear();updateSelectionTools();renderPage();};
     $('mushafQuizSelected').onclick=()=>{
       const selected=[...mushafSelectedRefs].map(ayahBy).filter(Boolean).sort((a,b)=>Q.ayat.indexOf(a)-Q.ayat.indexOf(b));if(!selected.length)return;
@@ -511,8 +511,8 @@
   /* تلاوة الحصري (المشغّل في husary.js) */
   let mushafFollow = null;
   function stopHusaryPlayback() { window.HusaryPlayer?.stop(); }
-  function playHusaryAyat(ayat, button, from) {
-    window.HusaryPlayer?.play(ayat, { button, from, label: button?.textContent, title: a => `سورة ${name(a[0])}، الآية ${ar(a[1])}`, follow: ref => mushafFollow?.(ref) });
+  function playHusaryAyat(ayat, button, from, more = {}) {
+    window.HusaryPlayer?.play(ayat, { button, from, label: button?.textContent, title: a => `سورة ${name(a[0])}، الآية ${ar(a[1])}`, follow: ref => mushafFollow?.(ref), ...more });
   }
 
   function openMushafErrorExcerpt(ref) {
