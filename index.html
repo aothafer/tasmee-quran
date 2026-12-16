@@ -165,6 +165,7 @@ body.setup-screen .setup-panel button#go{width:max-content;min-width:0;padding:9
 <script charset="utf-8" src="claude-shim.js"></script>
 <script charset="utf-8" src="quran-data.js"></script>
 <script charset="utf-8" src="check.js"></script>
+<script charset="utf-8" src="husary.js"></script>
 <script charset="utf-8" src="app.js"></script>
 <script charset="utf-8" src="buttons.js"></script>
 <script>
@@ -411,6 +412,32 @@ body.quran-screen{background:#fff!important;color:#173d2f}body.quran-screen main
 :root[data-theme="dark"] .theme-toggle{background:#101713;color:#75d5ad;border-color:#45604f}
 :root[data-theme="dark"] .theme-toggle:hover,:root[data-theme="dark"] .theme-toggle:focus-visible{background:#1e382c;color:#e9f1eb}
 @media(max-width:620px){.theme-toggle{top:8px;left:8px}.setup-back-arrow,.quran-back-arrow,.book-back{left:62px!important}}
+</style>
+<style>
+/* مشغّل الحصري وتلوين الكلمات */
+.hw{border-radius:4px;scroll-margin:70px 0 210px}
+.mushaf-reader-page .summary-ayah.hz-playing{background:#e8f2eb}
+.hw.hz-word{background:#13815b;color:#fff;box-shadow:0 0 0 2px #13815b}
+body.husary-open{padding-bottom:190px}
+#husaryBar{position:fixed;z-index:4000;inset-inline:0;bottom:calc(10px + env(safe-area-inset-bottom,0px));width:min(680px,calc(100% - 20px));margin-inline:auto;box-sizing:border-box;padding:10px 14px;border:1px solid #16805a;border-radius:16px;background:#fff;color:#17211d;box-shadow:0 8px 30px rgba(12,32,23,.22)}
+#husaryBar button{width:auto;min-width:0;min-height:0;margin:0;padding:6px 14px;border:1px solid #16805a;border-radius:10px;background:#fff;color:#176b4d;font-size:13px;box-shadow:none;cursor:pointer}
+#husaryBar button:disabled{opacity:.4;cursor:default}
+#husaryBar .hz-play{min-width:110px;background:#13815b;color:#fff}
+#husaryBar .hz-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#husaryBar .hz-title{color:#176b4d;font-weight:700}
+#husaryBar .hz-close{padding:2px 10px;font-size:18px;line-height:1.2}
+#husaryBar .hz-text{max-height:70px;overflow:auto;margin:6px 0 0;text-align:center;font-size:22px;line-height:1.9}
+#husaryBar .hz-seek-row{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:12px}
+#husaryBar .hz-seek{-webkit-appearance:none;appearance:none;flex:1;min-width:0;width:auto;height:6px;margin:0;padding:0;border:0;border-radius:6px;background:linear-gradient(to left,#13815b var(--hz-done,0%),#d8e8df var(--hz-done,0%));cursor:pointer}
+#husaryBar .hz-seek::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#13815b;border:3px solid #fff;box-shadow:0 0 0 1px #13815b}
+#husaryBar .hz-seek::-moz-range-thumb{width:13px;height:13px;border-radius:50%;background:#13815b;border:3px solid #fff}
+#husaryBar .hz-controls{display:flex;justify-content:center;gap:8px}
+#husaryBar .hz-status{margin:4px 0 0;text-align:center;font-size:12px}
+#husaryBar .hz-status:empty{display:none}
+:root[data-theme="dark"] #husaryBar{background:#151d19;color:#e9f1eb;border-color:#45604f}
+:root[data-theme="dark"] #husaryBar .hz-title{color:#65d4a6}
+:root[data-theme="dark"] #husaryBar button:not(.hz-play){background:#101713;color:#75d5ad;border-color:#45604f}
+:root[data-theme="dark"] .mushaf-reader-page .summary-ayah.hz-playing{background:#d8e8d8}
 </style>
 
 </body></html>
