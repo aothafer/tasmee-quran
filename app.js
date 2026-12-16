@@ -1363,6 +1363,21 @@
     on('next', () => {
       if (!st.solved) miss();
       if (!st.tried) forgot();
+      const nextAyah = x.list[x.ai + 1];
+      if (x.reviewOnly && nextAyah && nextAyah[0] !== s) {
+        const overlay = document.createElement('div');
+        overlay.className = 'session-report-overlay';
+        overlay.innerHTML = `<section class="session-report" role="dialog" aria-modal="true" aria-labelledby="reviewBoundaryTitle" tabindex="-1">
+          <div class="report-head"><div><h2 id="reviewBoundaryTitle">اكتملت مراجعة سورة ${esc(name(s))}</h2><p>توجد آيات أخرى للمراجعة في سورة ${esc(name(nextAyah[0]))}. هل تودين المتابعة؟</p></div></div>
+          <div class="row"><button type="button" class="main" id="continueReview">متابعة إلى سورة ${esc(name(nextAyah[0]))}</button><button type="button" class="alt" id="finishReview">إنهاء المراجعة</button></div>
+        </section>`;
+        document.body.append(overlay);
+        const dialog = overlay.querySelector('.session-report');
+        dialog.focus();
+        overlay.querySelector('#continueReview').onclick = () => { overlay.remove(); x.ai++; recite(); };
+        overlay.querySelector('#finishReview').onclick = () => { overlay.remove(); summary(); };
+        return;
+      }
       if (++x.ai < x.list.length) recite();
       else if (x.reviewOnly) summary();
       else if (++x.pi < x.pages.length) { const page = x.pages[x.pi]; x.list = sessionPageAyat(x, page); x.ai = 0; if (x.whole) pageWhole(); else recite(); }
