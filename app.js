@@ -1449,7 +1449,7 @@
     }
     on('summaryMistakes', notebook);
     on('summaryNotes', () => notesView({ id: null, refs: [], text: '' }));
-    on('repeatSession', () => { x.pi=0;x.ai=0;x.list=sessionPageAyat(x,x.pages[0]);if(x.whole)pageWhole();else recite(); });
+    on('repeatSession', () => { x.pi=0; x.ai=0; if (!x.reviewOnly) x.list=sessionPageAyat(x,x.pages[0]); if(x.whole)pageWhole();else recite(); });
     on('home', setup);
     on('sessionReport', () => {
       document.querySelector('.session-report-overlay')?.remove();
