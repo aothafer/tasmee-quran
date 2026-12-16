@@ -40,4 +40,4 @@ The project is static and can be hosted with GitHub Pages. In the repository set
 
 ## Font note
 
-`index.html` references `hafs.woff2`. Add that font file beside `index.html` if you have the licensed font file; it was not included in the files uploaded here.
+`hafs.woff2` is the unmodified KFGQPC Uthmanic Script HAFS font (version 09) from the [King Fahd Glorious Quran Printing Complex](https://fonts.qurancomplex.gov.sa), obtained through [mustafa0x/qpc-fonts](https://github.com/mustafa0x/qpc-fonts).
