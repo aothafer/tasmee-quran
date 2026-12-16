@@ -396,8 +396,9 @@
     h(`<div class="quran-workspace"><section class="quran-search-pane"><div class="search-card"><h2>البحث في القرآن</h2><div class="notewrap"><label>كلمات من الآية<input id="mushafSearchQ" autocomplete="off" placeholder="اكتب كلمات من الآية"></label><button type="button" class="main" id="mushafSearchGo">ابحث</button></div><p class="mute" id="mushafSearchMsg" role="status"></p><div id="mushafSearchResults"></div></div></section><section class="quran-reader-pane"><div class="quran-reader-top"><button type="button" class="alt quran-back-arrow" id="rBack" aria-label="رجوع">←</button><button type="button" class="alt" id="mushafSurahAudio">استمع للحصري</button><button type="button" class="alt" id="mushafSelectMode" aria-pressed="false">تحديد آيات</button></div><div class="quran-selection-tools" id="mushafSelectionTools" hidden><span id="mushafSelectionCount" class="mute">لم تُحدَّد آيات</span><button type="button" class="main" id="mushafQuizSelected" disabled>اختبار الآيات المحددة</button><button type="button" class="alt" id="mushafCancelSelection">إلغاء التحديد</button></div><div class="quran-page-tools"><label>السورة<select id="rSura">${Q.names.map((nm,i)=>`<option value="${i+1}">${ar(i+1)}. ${nm}</option>`).join('')}</select></label><label>رقم الصفحة<input id="rPg" inputmode="numeric" autocomplete="off" value="${ar(rd.page)}"></label><button type="button" class="alt" id="rGo">انتقل</button></div><div id="mushafPage" class="summary-page mushaf-reader-page"></div><div class="summary-page-controls quran-page-controls"><button type="button" class="nav" id="pagePrev" aria-label="الصفحة السابقة">←</button><span class="mute" id="pageLabel"></span><button type="button" class="nav" id="pageNext" aria-label="الصفحة التالية">→</button></div></section></div><div id="ayahActionModal" class="ayah-action-backdrop" hidden></div>`);
     document.body.classList.add('quran-screen');
     $('rSura').value=onPage[0]?.[0]||1;
-    const updateAudioLabel=()=>{const button=$('mushafSurahAudio');if(button&&!window.HusaryPlayer?.isFrom(button))button.textContent=`استمع لسورة ${name(+$('rSura').value)} (الحصري)`;};
-    updateAudioLabel();
+    const updateAudioLabel=()=>{const button=$('mushafSurahAudio');if(!button||window.HusaryPlayer?.isFrom(button))return;const a=husaryStart();if(a)button.textContent=rd.sel===`${a[0]}:${a[1]}`?`استمع من الآية ${ar(a[1])} (الحصري)`:`استمع من الصفحة ${ar(rd.page)} (الحصري)`;};
+    /* بداية التلاوة: الآية المحددة، وإلا أول آية في الصفحة (أو أول السورة المختارة من القائمة) */
+    const husaryStart=()=>{const list=Q.ayat.filter(a=>a[2]===rd.page),find=ref=>ref&&list.find(a=>`${a[0]}:${a[1]}`===ref);return find(rd.sel)||find(rd.from)||list[0];};
     const renderPage=()=>{
       const list=Q.ayat.filter(a=>a[2]===rd.page),first=list[0];if(!first)return;
       const raw=list.map(a=>{const verse=a[3].replace(/[\\s\\u00a0]*[٠-٩]+$/u,'').trim(),ref=`${a[0]}:${a[1]}`;const surahBand=a[1]===1&&a!==first?`<span class="surah-title-band">سُورَةُ ${esc(name(a[0]))}</span>${a[0]!==1&&a[0]!==9?'<span class="surah-basmala">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</span>':''}`:'';return `${surahBand}<span class="summary-ayah ${noted.has(ref)?'has-note':''}${rd.sel===ref?' sel':''}${mushafSelectedRefs.has(ref)?' bulk-selected':''}" data-r="${ref}" role="button" tabindex="0" aria-label="سورة ${name(a[0])}، الآية ${ar(a[1])}">${window.HusaryPlayer?window.HusaryPlayer.wrapWords(verse):verse}<span class="summary-ayah-mark"> ${ar(a[1])} </span></span>`;}).join(' ');
@@ -411,7 +412,7 @@
     };
     const updateSelectionTools=()=>{const tools=$('mushafSelectionTools'),button=$('mushafSelectMode'),count=mushafSelectedRefs.size;if(!tools)return;tools.hidden=!mushafSelecting;button.setAttribute('aria-pressed',String(mushafSelecting));button.textContent=mushafSelecting?'تحديد الآيات مفعّل':'تحديد آيات';$('mushafSelectionCount').textContent=count?`تم تحديد ${countWord(count)}. اختاري آيات متتابعة أو من صفحات مختلفة.`:'اضغطي على الآيات التي تريدين اختبارها.';$('mushafQuizSelected').disabled=!count;};
     $('mushafSelectMode').onclick=()=>{mushafSelecting=!mushafSelecting;if(!mushafSelecting)mushafSelectedRefs.clear();updateSelectionTools();renderPage();};
-    $('mushafSurahAudio').onclick=()=>{const button=$('mushafSurahAudio');if(window.HusaryPlayer?.isFrom(button)){stopHusaryPlayback();updateAudioLabel();return;}playHusaryAyat(suraAyat(+$('rSura').value),button);};
+    $('mushafSurahAudio').onclick=()=>{const button=$('mushafSurahAudio');if(window.HusaryPlayer?.isFrom(button)){stopHusaryPlayback();updateAudioLabel();return;}const from=husaryStart(),suras=new Set(Q.ayat.filter(a=>a[2]===rd.page&&Q.ayat.indexOf(a)>=Q.ayat.indexOf(from)).map(a=>a[0]));playHusaryAyat(Q.ayat.filter(a=>suras.has(a[0])),button,from);};
     $('mushafCancelSelection').onclick=()=>{mushafSelecting=false;mushafSelectedRefs.clear();updateSelectionTools();renderPage();};
     $('mushafQuizSelected').onclick=()=>{
       const selected=[...mushafSelectedRefs].map(ayahBy).filter(Boolean).sort((a,b)=>Q.ayat.indexOf(a)-Q.ayat.indexOf(b));if(!selected.length)return;
@@ -420,7 +421,7 @@
     };
     const movePage=delta=>{rd.page=Math.min(604,Math.max(1,rd.page+delta));try{store.set({...store.get(),rpage:rd.page});}catch(e){}rd.sel=null;$('rPg').value=ar(rd.page);renderPage();};
     $('pagePrev').onclick=()=>movePage(-1);$('pageNext').onclick=()=>movePage(1);
-    $('rSura').onchange=()=>{rd.page=pagesOf(+$('rSura').value)[0];try{store.set({...store.get(),rpage:rd.page});}catch(e){}rd.sel=null;$('rPg').value=ar(rd.page);renderPage();};
+    $('rSura').onchange=()=>{const chosen=+$('rSura').value;rd.from=`${chosen}:1`;rd.page=pagesOf(chosen)[0];try{store.set({...store.get(),rpage:rd.page});}catch(e){}rd.sel=null;$('rPg').value=ar(rd.page);renderPage();$('rSura').value=chosen;};
     $('rGo').onclick=()=>{const n=+$('rPg').value.replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));if(Number.isInteger(n)&&n>=1&&n<=604){rd.page=n;try{store.set({...store.get(),rpage:rd.page});}catch(e){}rd.sel=null;renderPage();}};
     $('rPg').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('rGo').click();}};
     const runSearch=()=>{rd.q=$('mushafSearchQ').value.trim();const result=searchQuran(rd.q);rd.res=result;$('mushafSearchMsg').textContent=result?`عُثر على ${countWord(result.hits.length)}.`:'أدخل كلمتين على الأقل للبحث.';const box=$('mushafSearchResults');if(!result){box.innerHTML='';return;}box.innerHTML=`<ul class="book">${result.hits.slice(0,30).map(a=>`<li><button type="button" class="resbtn" data-mushaf-result="${a[0]}:${a[1]}"><b>سورة ${name(a[0])}، الآية ${ar(a[1])} · صفحة ${ar(a[2])}</b><span class="mushaf sm">${hl(a,result.ws)}</span></button></li>`).join('')}</ul>${result.hits.length>30?'<p class="mute">تظهر أول ٣٠ نتيجة.</p>':''}`;box.querySelectorAll('[data-mushaf-result]').forEach(b=>b.onclick=()=>mushafView({ref:b.dataset.mushafResult}));};
@@ -510,8 +511,8 @@
   /* تلاوة الحصري (المشغّل في husary.js) */
   let mushafFollow = null;
   function stopHusaryPlayback() { window.HusaryPlayer?.stop(); }
-  function playHusaryAyat(ayat, button) {
-    window.HusaryPlayer?.play(ayat, { button, label: button?.textContent, title: a => `سورة ${name(a[0])}، الآية ${ar(a[1])}`, follow: ref => mushafFollow?.(ref) });
+  function playHusaryAyat(ayat, button, from) {
+    window.HusaryPlayer?.play(ayat, { button, from, label: button?.textContent, title: a => `سورة ${name(a[0])}، الآية ${ar(a[1])}`, follow: ref => mushafFollow?.(ref) });
   }
 
   function openMushafErrorExcerpt(ref) {

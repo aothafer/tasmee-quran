@@ -151,7 +151,7 @@
     if (opt.button) opt.button.textContent = 'إيقاف التلاوة';
     makeBar();
     loadTiming();
-    go(0);
+    go(Math.max(0, ayat.indexOf(opt.from)));
     loop();
   }
 
