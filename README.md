@@ -19,6 +19,8 @@ Then open http://localhost:8000 in Chrome or Edge. Voice input depends on browse
 - `check.js` — text comparison and tashkeel checking
 - `buttons.js` — button behavior
 - `claude-shim.js` — browser compatibility and optional AI explanation integration
+- `husary.js` — Husary recitation player and word highlighting
+- `husary-timing.js` — word timings from [quran-align](https://github.com/cpfair/quran-align), CC BY 4.0
 - `quran-data.js` — Quran text data used by the app
 - `اقرأني.txt` — original usage notes
 

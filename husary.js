@@ -1,0 +1,170 @@
+/* مشغّل تلاوة الحصري: تلوين الكلمة المتلوّة وشريط تحكم سفلي */
+(function () {
+  const url = a => `https://everyayah.com/data/Husary_Muallim_128kbps/${String(a[0]).padStart(3, '0')}${String(a[1]).padStart(3, '0')}.mp3`;
+  const ar = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+  const clock = s => { s = Math.max(0, Math.floor(s)); return ar(Math.floor(s / 60)) + ':' + ar(String(s % 60).padStart(2, '0')); };
+  const refOf = a => a[0] + ':' + a[1];
+  const isWord = w => /[ء-يٱ]/.test(w);
+
+  /* تغليف كلمات الآية ليمكن تلوينها */
+  function wrapWords(text) {
+    let i = 0;
+    return String(text).split(/(\s+)/).map(p => isWord(p) ? `<span class="hw" data-w="${i++}">${p}</span>` : p).join('');
+  }
+
+  let timingPromise = null;
+  const loadTiming = () => timingPromise || (timingPromise = new Promise(resolve => {
+    if (window.HUSARY_TIMING) return resolve();
+    const s = document.createElement('script');
+    s.src = 'husary-timing.js'; s.onload = resolve;
+    s.onerror = () => { timingPromise = null; s.remove(); resolve(); };
+    document.head.append(s);
+  }));
+  const timing = a => window.HUSARY_TIMING?.[refOf(a)];
+
+  let st = null, bar = null, frame = 0;
+  const el = sel => bar.querySelector(sel);
+
+  /* مدة الآية: الحقيقية بعد تحميلها، وإلا تقديرية من ملف التوقيت */
+  const dur = i => { const a = st.ayat[i], t = timing(a); return st.real[i] || (t ? t[0] / 100 + .3 : Math.max(3, a[3].length / 9)); };
+  const before = i => { let sum = 0; for (let k = 0; k < i; k++) sum += dur(k); return sum; };
+  const total = () => before(st.ayat.length);
+
+  function makeBar() {
+    bar = document.createElement('div');
+    bar.id = 'husaryBar'; bar.dir = 'rtl';
+    bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'مشغّل تلاوة الحصري');
+    bar.innerHTML = `<div class="hz-head"><span class="hz-title"></span><button type="button" class="hz-close" aria-label="إغلاق المشغّل">×</button></div>
+      <div class="hz-text mushaf" hidden></div>
+      <div class="hz-seek-row"><span class="hz-now"></span><input type="range" class="hz-seek" min="0" step="0.1" value="0" aria-label="موضع التلاوة"><span class="hz-total"></span></div>
+      <div class="hz-controls"><button type="button" class="hz-prev">الآية السابقة</button><button type="button" class="hz-play"></button><button type="button" class="hz-next">الآية التالية</button></div>
+      <p class="hz-status" role="status"></p>`;
+    document.body.append(bar);
+    document.body.classList.add('husary-open');
+    el('.hz-close').onclick = stop;
+    el('.hz-play').onclick = toggle;
+    el('.hz-prev').onclick = () => go(st.index - 1);
+    el('.hz-next').onclick = () => go(st.index + 1);
+    const seek = el('.hz-seek');
+    seek.oninput = () => { st.dragging = true; el('.hz-now').textContent = clock(+seek.value); };
+    seek.onchange = () => {
+      let t = +seek.value, i = 0;
+      while (i < st.ayat.length - 1 && t >= dur(i)) { t -= dur(i); i++; }
+      st.dragging = false;
+      go(i, t, st.playing);
+    };
+  }
+
+  const setPlaying = playing => { st.playing = playing; el('.hz-play').textContent = playing ? 'إيقاف مؤقت' : 'تشغيل'; };
+
+  function start() {
+    const mine = st;
+    setPlaying(true);
+    el('.hz-status').textContent = '';
+    st.audio.play().catch(e => {
+      if (st !== mine || e.name === 'AbortError') return;
+      setPlaying(false);
+      el('.hz-status').textContent = 'تعذّر تشغيل الصوت. تحققي من إعدادات الصوت والاتصال.';
+    });
+  }
+
+  function go(index, offset = 0, play = true) {
+    if (!st || index < 0 || index >= st.ayat.length) return;
+    st.index = index; st.offset = offset;
+    const a = st.ayat[index];
+    st.audio.src = url(a);
+    el('.hz-title').textContent = 'الشيخ الحصري · ' + st.opt.title(a);
+    el('.hz-prev').disabled = index === 0;
+    el('.hz-next').disabled = index === st.ayat.length - 1;
+    st.opt.follow?.(refOf(a));
+    el('.hz-text').innerHTML = wrapWords(a[3].replace(/[\s ]*[٠-٩]+$/u, ''));
+    if (play) start(); else setPlaying(false);
+  }
+
+  function toggle() {
+    if (!st) return;
+    if (st.playing) { st.audio.pause(); setPlaying(false); return; }
+    if (st.done) { st.done = false; go(0); return; }
+    if (st.audio.error) { go(st.index, st.offset); return; }
+    start();
+  }
+
+  function clearMarks() {
+    document.querySelectorAll('.hz-word').forEach(x => x.classList.remove('hz-word'));
+    document.querySelectorAll('.hz-playing').forEach(x => x.classList.remove('hz-playing'));
+  }
+
+  function paint() {
+    if (!st) return;
+    const a = st.ayat[st.index], ms = st.offset > 0 ? st.offset : st.audio.currentTime;
+    const t = timing(a);
+    let from = -1, to = -1;
+    if (t && !st.done) for (let k = 1; k < t.length; k += 3) if (ms * 100 >= t[k + 2]) { from = t[k]; to = t[k + 1]; }
+
+    const onPage = document.querySelector(`.mushaf-reader-page .summary-ayah[data-r="${refOf(a)}"]`);
+    const textBox = el('.hz-text');
+    textBox.hidden = !!onPage;
+    const target = onPage || textBox;
+    const words = target.querySelectorAll('.hw');
+    const key = `${refOf(a)}|${from}|${to}`;
+    if (st.key !== key || st.target !== target || (from >= 0 && !words[from]?.classList.contains('hz-word'))) {
+      clearMarks();
+      onPage?.classList.add('hz-playing');
+      for (let i = from; i >= 0 && i < to; i++) words[i]?.classList.add('hz-word');
+      if (from >= 0) words[from]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      st.key = key; st.target = target;
+    }
+    if (!st.dragging) {
+      const all = total(), now = st.done ? all : before(st.index) + Math.min(ms, dur(st.index));
+      const seek = el('.hz-seek');
+      seek.max = all; seek.value = now;
+      seek.style.setProperty('--hz-done', (all ? now / all * 100 : 0) + '%');
+      el('.hz-now').textContent = clock(now);
+      el('.hz-total').textContent = clock(all);
+    }
+  }
+
+  const loop = () => { if (!st) return; paint(); frame = requestAnimationFrame(loop); };
+
+  function play(ayat, opt) {
+    stop();
+    if (!ayat?.length) return;
+    const audio = new Audio();
+    st = { ayat, opt, audio, index: 0, offset: 0, real: [], playing: false, done: false, dragging: false };
+    const mine = st;
+    audio.onloadedmetadata = () => {
+      if (st !== mine) return;
+      if (Number.isFinite(audio.duration)) st.real[st.index] = audio.duration;
+      if (st.offset) { audio.currentTime = Math.min(st.offset, audio.duration || st.offset); st.offset = 0; }
+    };
+    audio.onended = () => {
+      if (st !== mine) return;
+      if (st.index < st.ayat.length - 1) { go(st.index + 1); return; }
+      st.done = true; setPlaying(false);
+      el('.hz-status').textContent = 'انتهت التلاوة.';
+    };
+    audio.onerror = () => {
+      if (st !== mine) return;
+      setPlaying(false);
+      el('.hz-status').textContent = 'تعذّر تحميل التلاوة. تحققي من اتصال الإنترنت.';
+    };
+    if (opt.button) opt.button.textContent = 'إيقاف التلاوة';
+    makeBar();
+    loadTiming();
+    go(0);
+    loop();
+  }
+
+  function stop() {
+    if (!st) return;
+    const old = st; st = null;
+    cancelAnimationFrame(frame);
+    old.audio.pause(); old.audio.removeAttribute('src'); old.audio.load();
+    clearMarks();
+    bar?.remove(); bar = null;
+    document.body.classList.remove('husary-open');
+    if (old.opt.button?.isConnected) old.opt.button.textContent = old.opt.label;
+  }
+
+  window.HusaryPlayer = { play, stop, wrapWords, isFrom: button => !!st && st.opt.button === button };
+})();
