@@ -84,7 +84,7 @@
   function toggle() {
     if (!st) return;
     if (st.playing) { st.audio.pause(); setPlaying(false); return; }
-    if (st.done) { st.done = false; go(0); return; }
+    if (st.done) { st.done = false; if (st.opt.button) st.opt.button.textContent = 'إيقاف التلاوة'; go(0); return; }
     if (st.audio.error) { go(st.index, st.offset); return; }
     start();
   }
@@ -101,9 +101,9 @@
     let from = -1, to = -1;
     if (t && !st.done) for (let k = 1; k < t.length; k += 3) if (ms * 100 >= t[k + 2]) { from = t[k]; to = t[k + 1]; }
 
-    const onPage = document.querySelector(`.mushaf-reader-page .summary-ayah[data-r="${refOf(a)}"]`);
+    const onPage = document.querySelector(`.mushaf-reader-page .summary-ayah[data-r="${refOf(a)}"], .recite-peek .summary-ayah[data-r="${refOf(a)}"]`);
     const textBox = el('.hz-text');
-    textBox.hidden = !!onPage;
+    textBox.hidden = !!onPage || !!st.opt.hideText;
     const target = onPage || textBox;
     const words = target.querySelectorAll('.hw');
     const key = `${refOf(a)}|${from}|${to}`;
@@ -145,6 +145,7 @@
       if (more?.length) { st.ayat = more; st.real = []; go(0); return; }
       st.done = true; setPlaying(false);
       el('.hz-status').textContent = 'انتهت التلاوة.';
+      if (st.opt.button) st.opt.button.textContent = st.opt.label; /* يعود الزر ليعيد الاستماع */
     };
     audio.onerror = () => {
       if (st !== mine) return;
@@ -170,5 +171,5 @@
     old.opt.onStop?.();
   }
 
-  window.HusaryPlayer = { play, stop, wrapWords, isFrom: button => !!st && st.opt.button === button };
+  window.HusaryPlayer = { play, stop, wrapWords, isFrom: button => !!st && !st.done && st.opt.button === button };
 })();

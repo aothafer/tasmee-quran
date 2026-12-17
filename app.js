@@ -840,7 +840,7 @@
         /* لا نعيد نص التسجيل إلى خانة التلاوة بعد التحديث؛ نحتفظ به فقط لإعادة عرض التصحيح المحفوظ. */
         saved.text = '';
         saved.revealed = !!out?.querySelector('.feedback-answer');
-        saved.shown = !!out?.querySelector('#showSaveError');
+        saved.peek = !!$('peekBox') && !$('peekBox').hidden;
         saved.wordPicker = !!out?.querySelector('.recite-word-picker');
       }
       sessionStorage.setItem(appStateKey, JSON.stringify(saved));
@@ -889,8 +889,8 @@
       } else {
         recite(reciteOverride === null ? undefined : reciteOverride, restoreText, !!saved.checked && !!restoreText);
         if (restoreText) $('t').value = '';
+        if (saved.peek) $('peek')?.click();
         if (!restoreText && saved.revealed) $('ans')?.click();
-        else if (!restoreText && saved.shown) $('show')?.click();
         else if (!restoreText && saved.wordPicker) $('tWord')?.click();
       }
     } else if (saved.view === 'recitation') {
@@ -1255,10 +1255,12 @@
           <div class="row recite-review-row"><button class="main" id="check">مراجعة التلاوة</button></div>
           <div class="row recite-navigation">${x.ai > 0 || x.pi > 0 ? '<button class="nav" id="prev">الآية السابقة</button>' : ''}<button class="nav" id="next">${x.ai + 1 < x.list.length ? 'الآية التالية' : x.pi + 1 < x.pages.length ? 'الصفحة التالية' : 'إنهاء الورد'}</button></div>
           <p class="mute" id="dn" role="status"></p>
+          <div id="peekBox" class="recite-peek" hidden></div>
         </section>
         <aside class="recite-tools" aria-label="أدوات التلاوة">
           ${x.tashkeel ? '' : '<button type="button" class="alt" id="tAyah">اختبر ضبط الآية</button><button type="button" class="alt" id="tWord">اختبر ضبط كلمة</button>'}
-          <button type="button" class="hint" id="show">لا أتذكر، أظهر الآية</button>
+          <button type="button" class="hint" id="listen">لا أتذكر، أسمعني الآية (الحصري)</button>
+          <button type="button" class="alt" id="peek" aria-expanded="false">أرني المصحف حتى هذه الآية</button>
           <button type="button" class="alt" id="tafBtn">تفسير الآية</button>
           <div id="tafBox" hidden></div>
           <div id="out" class="recite-results" aria-live="polite"></div>
@@ -1425,7 +1427,24 @@
       recite();
     });
     on('tafBtn', () => {const box=$('tafBox');box.hidden=!box.hidden;if(!box.hidden&&!box.dataset.loaded){box.dataset.loaded='1';mountTafsir(s + ':' + n, box, true);}});
-    on('show', () => { st.tried = true; seen(); miss(); forgot(); $('tafBox').hidden=true; $('out').innerHTML = `<p class="mushaf">${withT?uthmani:plain(uthmani)}</p><div class="row verse-save-actions"><button type="button" class="alt" id="showSaveError">إضافة إلى دفتر أخطائي</button><button type="button" class="alt" id="showSaveNote">إضافة إلى دفتر ملاحظاتي</button></div>`;$('showSaveError').onclick=()=>openAyahSelector(s,n,'errors');$('showSaveNote').onclick=()=>openAyahOptions(`${s}:${n}`,'mushaf','notes'); });
+    /* لا أتذكر: تُسمَع الآية الحالية وحدها دون إظهار نصها، وتُحسب ضمن ما يحتاج إلى مراجعة */
+    const needsReview = () => { st.tried = true; seen(); miss(); forgot(); };
+    on('listen', () => {
+      const button = $('listen');
+      if (window.HusaryPlayer?.isFrom(button)) { stopHusaryPlayback(); return; }
+      needsReview();
+      if (dict && dict.active()) dict.stop().catch(() => {}); /* حتى لا يلتقط الميكروفون صوت الحصري */
+      playHusaryAyat([a], button, a, { hideText: true });
+    });
+    on('peek', () => {
+      const box = $('peekBox'), open = box.hidden;
+      box.hidden = !open;
+      $('peek').setAttribute('aria-expanded', String(open));
+      $('peek').textContent = open ? 'أخفِ المصحف' : 'أرني المصحف حتى هذه الآية';
+      if (!open) return;
+      needsReview();
+      drawPeek(box, a);
+    });
     on('next', () => {
       if (!st.solved) miss();
       if (!st.tried) forgot();
@@ -1451,6 +1470,19 @@
     });
     on('quit', () => { if (!st.tried) x.total--; else if (!st.solved) miss(); summary(); });
     if (auto) $('check').click();
+  }
+
+  /* جزء المصحف أثناء التسميع: الآية الحالية وما قبلها (حتى ١٠ آيات من السورة نفسها) */
+  function drawPeek(box, current) {
+    const list = suraAyat(current[0]).filter(a => a[1] >= current[1] - 10 && a[1] <= current[1]);
+    const pages = [...new Set(list.map(a => a[2]))];
+    box.innerHTML = pages.map(page => `<div class="summary-page mushaf-error-page"><header class="mushaf-page-head"><span>سورة ${esc(name(current[0]))}</span><span>الجزء ${ar(list.find(a => a[2] === page)[7])}</span></header><div class="mushaf-page-body" dir="rtl">${list.filter(a => a[2] === page).map(a => {
+      const verse = a[3].replace(/[\s\u00a0]*[٠-٩]+$/u, '').trim();
+      return `<span class="summary-ayah${a === current ? ' peek-current' : ''}" data-r="${a[0]}:${a[1]}">${window.HusaryPlayer ? window.HusaryPlayer.wrapWords(verse) : verse}<span class="summary-ayah-mark"> ${ar(a[1])} </span></span>`;
+    }).join(' ')}</div><footer class="mushaf-page-foot">${ar(page)}</footer></div>`).join('');
+    /* نُظهر آخر المقطع حيث الآية الحالية */
+    box.querySelectorAll('.mushaf-page-body').forEach(body => { body.scrollTop = body.scrollHeight; });
+    box.querySelector('.peek-current')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
   /* اختبار ضبط كلمة واحدة، وتُعرض الكلمة برسمها الإملائي المعتاد */
