@@ -497,6 +497,8 @@ body.husary-open{padding-bottom:190px}
 .summary-listen{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:0 0 10px}
 .summary-listen button{width:auto;min-width:0;margin:0;padding:6px 14px;font-size:14px}
 .summary-listen button:disabled{opacity:.55}
+.summary-listen button[hidden]{display:none}
+.summary-listen:has(#summaryRecite:not([hidden])) #summaryPick{order:1}
 #summaryPage .summary-ayah{cursor:pointer}
 #summaryPage .summary-ayah.is-picked{background:#cfe8da;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 #summaryPage .summary-ayah.hz-playing{background:#e8f2eb}
