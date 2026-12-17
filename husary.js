@@ -1,6 +1,6 @@
 /* مشغّل تلاوة الحصري: تلوين الكلمة المتلوّة وشريط تحكم سفلي */
 (function () {
-  const url = a => `https://everyayah.com/data/Husary_Muallim_128kbps/${String(a[0]).padStart(3, '0')}${String(a[1]).padStart(3, '0')}.mp3`;
+  const url = a => `https://everyayah.com/data/Husary_64kbps/${String(a[0]).padStart(3, '0')}${String(a[1]).padStart(3, '0')}.mp3`;
   const ar = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
   const clock = s => { s = Math.max(0, Math.floor(s)); return ar(Math.floor(s / 60)) + ':' + ar(String(s % 60).padStart(2, '0')); };
   const refOf = a => a[0] + ':' + a[1];
@@ -73,6 +73,9 @@
     st.index = index; st.offset = offset;
     const a = st.ayat[index];
     st.audio.src = url(a);
+    /* نحمّل الآية التالية مسبقًا حتى لا يطول الفاصل بين الآيتين */
+    const after = st.ayat[index + 1];
+    if (after) { st.preload = new Audio(); st.preload.preload = 'auto'; st.preload.src = url(after); }
     el('.hz-title').textContent = 'الشيخ الحصري · ' + st.opt.title(a);
     el('.hz-prev').disabled = index === 0;
     el('.hz-next').disabled = index === st.ayat.length - 1;
