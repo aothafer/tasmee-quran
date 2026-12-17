@@ -18,7 +18,7 @@
     get() { try { return JSON.parse(localStorage.getItem('tasmee')) || {}; } catch (e) { return {}; } },
     set(v) { try { localStorage.setItem('tasmee', JSON.stringify(v)); } catch (e) {} }
   };
-  const h = (html) => { stopHusaryPlayback(); mushafFollow = null; document.querySelector('[data-global-ayah-modal]')?.remove(); document.body.classList.remove('setup-screen', 'recitation-screen', 'session-summary', 'notebook-screen', 'quran-screen'); app.innerHTML = '<section>' + html + '</section>'; Promise.resolve().then(saveAppState); };
+  const h = (html) => { stopHusaryPlayback(); mushafFollow = null; document.querySelector('[data-global-ayah-modal]')?.remove(); document.body.classList.remove('welcome-pending', 'welcome-active', 'welcome-revealed', 'setup-screen', 'recitation-screen', 'session-summary', 'notebook-screen', 'quran-screen'); app.innerHTML = '<section>' + html + '</section>'; Promise.resolve().then(saveAppState); };
   const $ = id => document.getElementById(id);
   const on = (id, fn) => { $(id).onclick = fn; };
   const suraAyat = s => Q.ayat.filter(a => a[0] === s);
@@ -808,7 +808,7 @@
   function saveAppState() {
     try {
       const saved = { view: currentView, searchReturn, page: rd.page,
-        q: $('rQ')?.value || $('mushafSearchQ')?.value || rd.q, sel: rd.sel,
+        q: $('rQ')?.value || $('mushafSearchQ')?.value || rd.q, sel: rd.sel, scroll: window.scrollY,
         reciteOverride, summaryPageIndex };
       if (currentView === 'setup') {
         saved.setup = Object.fromEntries(['sura', 'tash', 'view', 'mode', 'from', 'to'].map(id => [id, $(id)?.value || '']));
@@ -897,11 +897,13 @@
       /* جلسة غير مكتملة: ارجع إلى نفس إعدادات الورد بدل شاشة فارغة. */
       setup();
     } else if (saved.view === 'summary' && session) summary(summaryPageIndex);
-    else if (saved.view === 'mushaf') mushafView();
+    else if (saved.view === 'mushaf') mushafView({ open: false });
     else if (saved.view === 'search') { searchView(); if (rd.q) $('rFind').click(); }
     else if (saved.view === 'mistakes') notebook();
     else if (saved.view === 'notes') notesView(true);
     else welcome();
+    /* العودة إلى نفس موضع التمرير في الصفحة */
+    if (saved.scroll > 0) window.setTimeout(() => window.scrollTo(0, saved.scroll), 100);
     return true;
   }
 
@@ -1590,6 +1592,7 @@
   document.addEventListener('change', saveAppState);
   document.addEventListener('click', () => window.setTimeout(saveAppState, 0));
   window.addEventListener('pagehide', saveAppState);
+  try { history.scrollRestoration = 'manual'; } catch (e) {}
   try {
     if (!restoreAppState()) welcome();
   } catch (error) {
