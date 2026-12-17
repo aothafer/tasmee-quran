@@ -591,7 +591,7 @@
       const t = await muyassar(s, n);
       box.innerHTML = `<details open><summary>التفسير</summary>
         ${t ? `<h3 class="group">التفسير الميسّر</h3><div class="note tafsir-text">${markTafsirTopics(t)}</div><p class="mute">من التفسير الميسّر (مجمع الملك فهد لطباعة المصحف الشريف).</p>` : `<p class="mute">تعذّر تحميل التفسير الآن. تحقّق من اتصالك بالإنترنت.</p>`}
-        ${keyForm()}<div class="row"><button type="button" class="nav" id="tafGo">جرّب الشرح المبسّط</button></div></details>`;
+        ${keyForm()}<div class="row"><button type="button" class="nav" id="tafGo">الشرح المبسّط (قد يستغرق دقائق)</button></div></details>`;
       wireKey(); $('tafGo').onclick = () => run(true);
     };
     const run = async again => {
@@ -613,13 +613,11 @@
     const draw = () => {
       const t = tafGet(ref);
       if (t) { show(t); return; }
-      if (!smp) { box.innerHTML = ''; return; }
-      box.innerHTML = `<div class="row"><button type="button" class="nav" id="tafGo">اشرح لي الآية (معاني الكلمات والمغزى)</button></div><p class="mute" role="status"></p>`;
-      $('tafGo').onclick = () => run(false);
-      if (auto) run(false);
+      /* يظهر التفسير الميسّر أولًا دائمًا، ولا يبدأ الشرح المبسّط إلا بضغطة من المستخدم */
+      fallback('');
     };
     draw();
-    smpReady.then(() => { if (smp && box.isConnected && !box.innerHTML) draw(); });
+    
   }
 
   function openPanel(ref, returnTo = 'mushaf') { openAyahOptions(ref, returnTo); }
