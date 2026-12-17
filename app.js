@@ -1476,9 +1476,13 @@
   function drawPeek(box, current) {
     const list = suraAyat(current[0]).filter(a => a[1] >= current[1] - 10 && a[1] <= current[1]);
     const pages = [...new Set(list.map(a => a[2]))];
-    box.innerHTML = pages.map(page => `<div class="summary-page mushaf-error-page"><header class="mushaf-page-head"><span>سورة ${esc(name(current[0]))}</span><span>الجزء ${ar(list.find(a => a[2] === page)[7])}</span></header><div class="mushaf-page-body" dir="rtl">${list.filter(a => a[2] === page).map(a => {
+    /* الآيات السابقة التي وقع فيها خطأ: في هذا الورد أو المحفوظة في دفتر الأخطاء */
+    const saved = new Set([...book.values()].map(e => `${e.s}:${e.n}`));
+    const wrong = a => a !== current && ((session?.errors || []).includes(a) || saved.has(`${a[0]}:${a[1]}`));
+    const legend = `<div class="mushaf-error-legend"><span><i class="peek-key"></i>الآية الحالية</span>${list.some(wrong) ? '<span><i class="current-key"></i>آيات سبق فيها خطأ</span>' : ''}</div>`;
+    box.innerHTML = legend + pages.map(page => `<div class="summary-page mushaf-error-page"><header class="mushaf-page-head"><span>سورة ${esc(name(current[0]))}</span><span>الجزء ${ar(list.find(a => a[2] === page)[7])}</span></header><div class="mushaf-page-body" dir="rtl">${list.filter(a => a[2] === page).map(a => {
       const verse = a[3].replace(/[\s\u00a0]*[٠-٩]+$/u, '').trim();
-      return `<span class="summary-ayah${a === current ? ' peek-current' : ''}" data-r="${a[0]}:${a[1]}">${window.HusaryPlayer ? window.HusaryPlayer.wrapWords(verse) : verse}<span class="summary-ayah-mark"> ${ar(a[1])} </span></span>`;
+      return `<span class="summary-ayah${a === current ? ' peek-current' : wrong(a) ? ' peek-wrong' : ''}" data-r="${a[0]}:${a[1]}">${window.HusaryPlayer ? window.HusaryPlayer.wrapWords(verse) : verse}<span class="summary-ayah-mark"> ${ar(a[1])} </span></span>`;
     }).join(' ')}</div><footer class="mushaf-page-foot">${ar(page)}</footer></div>`).join('');
     /* نُظهر آخر المقطع حيث الآية الحالية */
     box.querySelectorAll('.mushaf-page-body').forEach(body => { body.scrollTop = body.scrollHeight; });
