@@ -56,7 +56,7 @@
   const makeSample = () => ({
     async json(prompt) {
       const key = getKey();
-      if (!key) throw err('nokey', 'محتاج مفتاح');
+      if (!key) throw err('nokey', 'يلزم إدخال المفتاح');
       let r;
       try {
         r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
@@ -64,10 +64,10 @@
           headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
           body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', temperature: 0.3 } })
         });
-      } catch (_) { throw err('net', 'مفيش اتصال بالإنترنت'); }
+      } catch (_) { throw err('net', 'لا يوجد اتصال بالإنترنت'); }
       if (!r.ok) {
-        if (r.status === 400 || r.status === 403) throw err('badkey', 'المفتاح مش مظبوط أو مش شغال');
-        if (r.status === 429) throw err('rate', 'الخدمة مشغولة أو الحد المجاني خلص، جرب بعد شوية');
+        if (r.status === 400 || r.status === 403) throw err('badkey', 'المفتاح غير صحيح أو لا يعمل');
+        if (r.status === 429) throw err('rate', 'الخدمة مشغولة أو انتهى الحد المجاني، حاول بعد قليل');
         throw err('http', 'خطأ من الخدمة ' + r.status);
       }
       const j = await r.json();
@@ -81,7 +81,7 @@
     sample: makeSample,
     dictation: makeDictation,
     /* حساب المستخدم وقاعدة البيانات مش متاحين برا كلود: الدفتر والملاحظات بتتحفظ على الجهاز */
-    permissions: () => ({ manage: async () => alert('اضغطي على أيقونة القفل جنب عنوان الصفحة في المتصفح، وسمحي بالميكروفون، وبعدين حدّثي الصفحة.') })
+    permissions: () => ({ manage: async () => alert('اضغط على أيقونة القفل بجوار عنوان الصفحة في المتصفح، واسمح باستخدام الميكروفون، ثم حدّث الصفحة.') })
   };
   window.claude = {
     use: async name => {

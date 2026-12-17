@@ -176,7 +176,7 @@ window.setTimeout(function () {
   document.body.classList.add('setup-screen');
   var app = document.getElementById('app');
   if (!app || app.querySelector('.setup-panel')) return;
-  app.innerHTML = '<section class="setup-panel"><h2>تعذّر فتح الصفحة</h2><p>أعيدي تحميل الصفحة. إذا استمرت المشكلة، ارجعي للبداية لمسح حالة الجلسة المحفوظة.</p><div class="row"><button type="button" class="main" id="retryStartup">إعادة المحاولة</button><button type="button" id="resetStartup">العودة للبداية</button></div></section>';
+  app.innerHTML = '<section class="setup-panel"><h2>تعذّر فتح الصفحة</h2><p>أعد تحميل الصفحة. إذا استمرت المشكلة، ارجع إلى البداية لمسح حالة الجلسة المحفوظة.</p><div class="row"><button type="button" class="main" id="retryStartup">إعادة المحاولة</button><button type="button" id="resetStartup">العودة للبداية</button></div></section>';
   document.getElementById('retryStartup').addEventListener('click', function () { location.reload(); });
   document.getElementById('resetStartup').addEventListener('click', function () {
     try { sessionStorage.removeItem('tasmee-current-view-v1'); } catch (e) {}

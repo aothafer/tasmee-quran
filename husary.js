@@ -64,7 +64,7 @@
     st.audio.play().catch(e => {
       if (st !== mine || e.name === 'AbortError') return;
       setPlaying(false);
-      el('.hz-status').textContent = 'تعذّر تشغيل الصوت. تحققي من إعدادات الصوت والاتصال.';
+      el('.hz-status').textContent = 'تعذّر تشغيل الصوت. تحقّق من إعدادات الصوت والاتصال.';
     });
   }
 
@@ -150,7 +150,7 @@
     audio.onerror = () => {
       if (st !== mine) return;
       setPlaying(false);
-      el('.hz-status').textContent = 'تعذّر تحميل التلاوة. تحققي من اتصال الإنترنت.';
+      el('.hz-status').textContent = 'تعذّر تحميل التلاوة. تحقّق من اتصال الإنترنت.';
     };
     if (opt.button) opt.button.textContent = 'إيقاف التلاوة';
     makeBar();
