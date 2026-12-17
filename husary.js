@@ -1,10 +1,36 @@
 /* مشغّل تلاوة الحصري: تلوين الكلمة المتلوّة وشريط تحكم سفلي */
 (function () {
-  const url = a => `https://everyayah.com/data/Husary_64kbps/${String(a[0]).padStart(3, '0')}${String(a[1]).padStart(3, '0')}.mp3`;
+  const url = a => `https://everyayah.com/data/Husary_Muallim_128kbps/${String(a[0]).padStart(3, '0')}${String(a[1]).padStart(3, '0')}.mp3`;
   const ar = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
   const clock = s => { s = Math.max(0, Math.floor(s)); return ar(Math.floor(s / 60)) + ':' + ar(String(s % 60).padStart(2, '0')); };
   const refOf = a => a[0] + ':' + a[1];
   const isWord = w => /[ء-يٱ]/.test(w);
+
+  /* تخطّي الصمت في آخر الآية: نقيسه من ملف الصوت نفسه حتى لا يُقتطع شيء من التلاوة.
+     وإن تعذّر القياس تُشغَّل الآية كاملة كما هي. */
+  const cuts = new Map(); /* رابط الآية ← الثانية التي ينتهي عندها الصوت المسموع */
+  const TAIL = .5;        /* مهلة قصيرة تبقى بعد آخر صوت */
+  async function measure(link) {
+    if (cuts.has(link)) return;
+    cuts.set(link, 0);
+    try {
+      const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      const bytes = await (await fetch(link)).arrayBuffer();
+      const sound = await new Promise((ok, fail) => new Ctx(1, 1, 44100).decodeAudioData(bytes, ok, fail));
+      const data = sound.getChannelData(0), size = Math.round(sound.sampleRate * .02), levels = [];
+      for (let i = 0; i < data.length; i += size) {
+        const end = Math.min(data.length, i + size);
+        let sum = 0;
+        for (let k = i; k < end; k++) sum += data[k] * data[k];
+        levels.push(Math.sqrt(sum / (end - i)));
+      }
+      const quiet = levels.reduce((m, v) => Math.max(m, v), 0) * .02;
+      let last = levels.length - 1;
+      while (last > 0 && levels[last] <= quiet) last--;
+      const cut = (last + 1) * size / sound.sampleRate + TAIL;
+      if (quiet > 0 && cut < sound.duration - .3) cuts.set(link, cut);
+    } catch (e) { cuts.delete(link); }
+  }
 
   /* تغليف كلمات الآية ليمكن تلوينها */
   function wrapWords(text) {
@@ -26,7 +52,7 @@
   const el = sel => bar.querySelector(sel);
 
   /* مدة الآية: الحقيقية بعد تحميلها، وإلا تقديرية من ملف التوقيت */
-  const dur = i => { const a = st.ayat[i], t = timing(a); return st.real[i] || (t ? t[0] / 100 + .3 : Math.max(3, a[3].length / 9)); };
+  const dur = i => { const a = st.ayat[i], t = timing(a); return cuts.get(url(a)) || st.real[i] || (t ? t[0] / 100 + .3 : Math.max(3, a[3].length / 9)); };
   const before = i => { let sum = 0; for (let k = 0; k < i; k++) sum += dur(k); return sum; };
   const total = () => before(st.ayat.length);
 
@@ -73,9 +99,10 @@
     st.index = index; st.offset = offset;
     const a = st.ayat[index];
     st.audio.src = url(a);
+    measure(url(a));
     /* نحمّل الآية التالية مسبقًا حتى لا يطول الفاصل بين الآيتين */
     const after = st.ayat[index + 1];
-    if (after) { st.preload = new Audio(); st.preload.preload = 'auto'; st.preload.src = url(after); }
+    if (after) { st.preload = new Audio(); st.preload.preload = 'auto'; st.preload.src = url(after); measure(url(after)); }
     el('.hz-title').textContent = 'الشيخ الحصري · ' + st.opt.title(a);
     el('.hz-prev').disabled = index === 0;
     el('.hz-next').disabled = index === st.ayat.length - 1;
@@ -140,7 +167,7 @@
       if (Number.isFinite(audio.duration)) st.real[st.index] = audio.duration;
       if (st.offset) { audio.currentTime = Math.min(st.offset, audio.duration || st.offset); st.offset = 0; }
     };
-    audio.onended = () => {
+    const finished = () => {
       if (st !== mine) return;
       if (st.index < st.ayat.length - 1) { go(st.index + 1); return; }
       /* انتهت السورة: ننتقل إلى التالية إن وُجدت، ويبدأ الشريط من جديد */
@@ -149,6 +176,13 @@
       st.done = true; setPlaying(false);
       el('.hz-status').textContent = 'انتهت التلاوة.';
       if (st.opt.button) st.opt.button.textContent = st.opt.label; /* يعود الزر ليعيد الاستماع */
+    };
+    audio.onended = finished;
+    /* بقي صمت فقط: ننتقل دون انتظار نهاية الملف */
+    audio.ontimeupdate = () => {
+      if (st !== mine || !st.playing || audio.seeking || st.offset) return;
+      const cut = cuts.get(url(st.ayat[st.index]));
+      if (cut && audio.currentTime >= cut) { audio.pause(); finished(); }
     };
     audio.onerror = () => {
       if (st !== mine) return;
