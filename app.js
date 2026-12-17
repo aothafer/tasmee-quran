@@ -1137,7 +1137,7 @@
     app.querySelectorAll('[data-k]').forEach(b => { b.onpointerdown = e => e.preventDefault(); b.onclick = () => { t.setRangeText(KEYS[b.dataset.k][0], t.selectionStart, t.selectionEnd, 'end'); t.focus(); }; });
     if (dictOff) { dictOff(); dictOff = null; }
     mountDictation(t, withT);
-    if (x.groups) { mountContext($('ctx'), list[0]); $('ctx').scrollTop = $('ctx').scrollHeight; /* تظهر أقرب الآيات إلى نقطة البداية */ }
+    if (x.groups) { window.scrollTo(0, 0); mountContext($('ctx'), list[0]); $('ctx').scrollTop = $('ctx').scrollHeight; /* تظهر أقرب الآيات إلى نقطة البداية */ }
     const doneSt = a => { if (!x.sts.has(a)) { x.sts.set(a, { tried: false, solved: false }); x.total++; } return x.sts.get(a); };
     x.sts = x.sts || new Map(); x.seen = x.seen || []; x.results = x.results || new Map();
     if ($('prevP')) on('prevP', () => { x.pi--; setPageList(x); x.ai = 0; pageWhole(); });
