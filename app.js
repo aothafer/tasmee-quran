@@ -269,9 +269,15 @@
     const voice = !!store.get().voice && !choice.tashkeel;
     session = { s: list[0][0], all: [], list, pages: [0], pi: 0, ai: 0, first: 0, total: 0, review: [], errors: [], forgot: [], results: new Map(), mixed: true, reviewOnly: true, voice, tashkeel: choice.tashkeel && !voice };
     if (!choice.whole) { recite(); return; }
-    /* بمقدار صفحة: إن كان في الصفحة خطآن فأكثر أُعيدت الصفحة كلها، وإن كان خطأ واحد فالآية وحدها */
+    /* بمقدار صفحة: مراجعة متصلة في كل سورة من أول خطأ إلى آخر خطأ، وتدخل فيها الصفحات التي بينهما ولو خلت من الخطأ.
+       وإذا كان في صفحة البداية أو النهاية خطآن فأكثر أُخذت من أولها أو إلى آخرها. */
     const count = page => targets.filter(a => a[2] === page).length;
-    list = [...new Set(targets.flatMap(a => count(a[2]) >= 2 ? Q.ayat.filter(b => b[2] === a[2]) : [a]))].sort((a, b) => Q.ayat.indexOf(a) - Q.ayat.indexOf(b));
+    list = [...new Set(targets.map(a => a[0]))].flatMap(sura => {
+      const ayat = suraAyat(sura), wrong = targets.filter(a => a[0] === sura), first = wrong[0], last = wrong.at(-1);
+      const from = count(first[2]) >= 2 ? ayat.findIndex(a => a[2] === first[2]) : ayat.indexOf(first);
+      const to = count(last[2]) >= 2 ? ayat.findLastIndex(a => a[2] === last[2]) : ayat.indexOf(last);
+      return ayat.slice(from, to + 1);
+    });
     const groups = new Map();
     list.forEach(a => { const key = `${a[0]}:${a[2]}`; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(a); });
     Object.assign(session, { whole: true, mixed: false, groups: [...groups.values()], pages: [...groups.values()].map(g => g[0][2]) });
