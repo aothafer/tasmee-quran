@@ -176,7 +176,7 @@ window.setTimeout(function () {
   document.body.classList.add('setup-screen');
   var app = document.getElementById('app');
   if (!app || app.querySelector('.setup-panel')) return;
-  app.innerHTML = '<section class="setup-panel"><h2>تعذّر فتح الصفحة</h2><p>أعيدي تحميل الصفحة. إذا استمرت المشكلة، ارجعي للبداية لمسح حالة الجلسة المحفوظة.</p><div class="row"><button type="button" class="main" id="retryStartup">إعادة المحاولة</button><button type="button" id="resetStartup">العودة للبداية</button></div></section>';
+  app.innerHTML = '<section class="setup-panel"><h2>تعذّر فتح الصفحة</h2><p>أعد تحميل الصفحة. إذا استمرت المشكلة، ارجع إلى البداية لمسح حالة الجلسة المحفوظة.</p><div class="row"><button type="button" class="main" id="retryStartup">إعادة المحاولة</button><button type="button" id="resetStartup">العودة للبداية</button></div></section>';
   document.getElementById('retryStartup').addEventListener('click', function () { location.reload(); });
   document.getElementById('resetStartup').addEventListener('click', function () {
     try { sessionStorage.removeItem('tasmee-current-view-v1'); } catch (e) {}
@@ -416,6 +416,11 @@ body.quran-screen{background:#fff!important;color:#173d2f}body.quran-screen main
 <style>
 /* مشغّل الحصري وتلوين الكلمات */
 .summary-ayah .summary-ayah-mark{font-size:1em}
+.recite-peek{display:grid;gap:12px;margin-top:14px;scroll-margin-bottom:200px}
+.recite-peek[hidden]{display:none}
+.recite-peek .summary-ayah.peek-current{display:inline;border-radius:5px;background:#dcefe5;box-shadow:inset 0 -2px #16805a}
+:root[data-theme="dark"] .recite-peek .summary-ayah.peek-current{background:#c9e4d2;color:#10291e}
+.recite-peek .summary-ayah{scroll-margin:20px 0 200px}
 .hw{border-radius:4px;scroll-margin:70px 0 210px}
 .mushaf-reader-page .summary-ayah.hz-playing{background:#e8f2eb}
 .hw.hz-word{background:#13815b;color:#fff;box-shadow:0 0 0 2px #13815b}
