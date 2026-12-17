@@ -612,8 +612,8 @@
         if(e.target.closest('#ayahExistingNote')){mode='existing';render();return;}
         if(e.target.closest('#ayahNewNote')){mode='new';render();return;}
         if(e.target.closest('#ayahNoteBack')){if(initialMode==='notes'){modal.hidden=true;return;}mode=mode==='actions'?'actions':mode==='existing'||mode==='new'?'notes':'actions';render();return;}
-        if(e.target.closest('#ayahSaveNewNote')){const button=modal.querySelector('#ayahSaveNewNote'),text=modal.querySelector('#ayahNewNoteText').value.trim(),k='n'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),v={refs:[ref],marks:{[ref]:[...selected].sort((x,y)=>x-y)},text,at:Date.now(),upd:Date.now(),local:true};button.disabled=true;button.textContent='جارٍ الحفظ…';notes.set(k,v);saveNotes();await ready;await pushNote(k,v);modal.hidden=true;returnTo==='search'?searchView({msg:'أُضيفت الآية إلى دفتر ملاحظاتك.'}):mushafView({ref,open:false,msg:'أُضيفت الآية إلى دفتر ملاحظاتك.'});return;}
-        const pick=e.target.closest('[data-existing-note]');if(pick){pick.disabled=true;const v=notes.get(pick.dataset.existingNote);if(v){v.refs=v.refs.includes(ref)?v.refs:[...v.refs,ref];v.marks=v.marks||{};v.marks[ref]=[...selected].sort((x,y)=>x-y);v.upd=Date.now();v.local=true;notes.set(pick.dataset.existingNote,v);saveNotes();await ready;await pushNote(pick.dataset.existingNote,v);modal.hidden=true;returnTo==='search'?searchView({msg:`أُضيفت الآية إلى الملاحظة «${noteName(v)}».`}):mushafView({ref,open:false,msg:`أُضيفت الآية إلى الملاحظة «${noteName(v)}».`});}}
+        if(e.target.closest('#ayahSaveNewNote')){const button=modal.querySelector('#ayahSaveNewNote'),text=modal.querySelector('#ayahNewNoteText').value.trim(),k='n'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),v={refs:[ref],marks:{[ref]:[...selected].sort((x,y)=>x-y)},text,at:Date.now(),upd:Date.now(),local:true};button.disabled=true;button.textContent='جارٍ الحفظ…';notes.set(k,v);saveNotes();await ready;await pushNote(k,v);modal.hidden=true;returnTo==='summary'?null:returnTo==='search'?searchView({msg:'أُضيفت الآية إلى دفتر ملاحظاتك.'}):mushafView({ref,open:false,msg:'أُضيفت الآية إلى دفتر ملاحظاتك.'});return;}
+        const pick=e.target.closest('[data-existing-note]');if(pick){pick.disabled=true;const v=notes.get(pick.dataset.existingNote);if(v){v.refs=v.refs.includes(ref)?v.refs:[...v.refs,ref];v.marks=v.marks||{};v.marks[ref]=[...selected].sort((x,y)=>x-y);v.upd=Date.now();v.local=true;notes.set(pick.dataset.existingNote,v);saveNotes();await ready;await pushNote(pick.dataset.existingNote,v);modal.hidden=true;returnTo==='summary'?null:returnTo==='search'?searchView({msg:`أُضيفت الآية إلى الملاحظة «${noteName(v)}».`}):mushafView({ref,open:false,msg:`أُضيفت الآية إلى الملاحظة «${noteName(v)}».`});}}
       };
       const addNoteButton=modal.querySelector('#ayahAddNote');
       if(addNoteButton)addNoteButton.addEventListener('click',e=>{e.stopPropagation();mode='notes';render();});
@@ -1125,7 +1125,7 @@
       </header>
       <div class="recite-grid page-recitation-grid">
       <section class="recite-entry page-entry" aria-label="تلاوة الصفحة">
-        ${x.groups ? '<div id="ctx" class="review-context"></div>' : ''}
+        ${x.groups || (!x.pi && first > 1) ? '<div id="ctx" class="review-context"></div>' : ''}
         <h2>${x.groups ? `${x.voice ? 'اتلُ' : 'أدخل'} ${scope}${list.length > 1 ? ` (${list.length === onPage ? 'من الآية ' + ar(first) : 'الصفحة ' + ar(page)})` : ''}` : x.voice ? 'اتلُ الصفحة كاملة بصوتك' : 'أدخل نص الصفحة كاملًا'} ${withT ? 'بالضبط' : 'دون ضبط'}</h2>
         <button type="button" class="recite-mic" id="mic" hidden>اتلُ بصوتك</button>
         <textarea id="t" aria-label="أدخل نص الصفحة" spellcheck="false" autocomplete="off" autocorrect="off" style="min-height:260px"></textarea>
@@ -1143,7 +1143,7 @@
     app.querySelectorAll('[data-k]').forEach(b => { b.onpointerdown = e => e.preventDefault(); b.onclick = () => { t.setRangeText(KEYS[b.dataset.k][0], t.selectionStart, t.selectionEnd, 'end'); t.focus(); }; });
     if (dictOff) { dictOff(); dictOff = null; }
     mountDictation(t, withT);
-    if (x.groups) { window.scrollTo(0, 0); mountContext($('ctx'), list[0]); $('ctx').scrollTop = $('ctx').scrollHeight; /* تظهر أقرب الآيات إلى نقطة البداية */ }
+    if ($('ctx')) { window.scrollTo(0, 0); mountContext($('ctx'), list[0]); $('ctx').scrollTop = $('ctx').scrollHeight; /* تظهر أقرب الآيات إلى نقطة البداية */ }
     const doneSt = a => { if (!x.sts.has(a)) { x.sts.set(a, { tried: false, solved: false }); x.total++; } return x.sts.get(a); };
     x.sts = x.sts || new Map(); x.seen = x.seen || []; x.results = x.results || new Map();
     if ($('prevP')) on('prevP', () => { x.pi--; setPageList(x); x.ai = 0; pageWhole(); });
@@ -1299,7 +1299,7 @@
         <section class="recite-entry">
           ${voice ? '<p class="recite-guidance">اتلُ الآية بصوتك، ثم راجع النص المفرّغ.</p>' : ''}
           ${n === 1 && s !== 1 && s !== 9 ? '<p class="mute">دون البسملة.</p>' : ''}
-          ${x.mixed ? '<div id="ctx"></div>' : ''}
+          ${x.mixed || (!x.pi && !x.ai && a[1] > 1) ? '<div id="ctx" class="review-context"></div>' : ''}
           <button type="button" class="recite-mic" id="mic" hidden>اتلُ بصوتك</button>
           <label class="recite-input-label" for="t">نص التلاوة</label>
           <textarea id="t" aria-label="أدخل نص الآية" spellcheck="false" autocomplete="off" autocorrect="off"></textarea>
@@ -1333,7 +1333,7 @@
       $('out').querySelectorAll('[data-word]').forEach(b => { b.onclick = () => wordTest(+b.dataset.word, () => recite(withT, '')); });
     });
     app.querySelectorAll('[data-k]').forEach(b => { b.onpointerdown = e => e.preventDefault(); b.onclick = () => { t.setRangeText(KEYS[b.dataset.k][0], t.selectionStart, t.selectionEnd, 'end'); t.focus(); }; });
-    if (x.mixed) mountContext($('ctx'), a);
+    if ($('ctx')) { mountContext($('ctx'), a); $('ctx').scrollTop = $('ctx').scrollHeight; }
     /* الميكروفون يفضل شغال بين الآيات وبين وضعي التشكيل وعدمه، ويقفل في الشاشات الأخرى */
     if (dictOff) { dictOff(); dictOff = null; }
     mountDictation(t, withT);
@@ -1603,16 +1603,35 @@
     h(`<h2>انتهت الجلسة</h2>
       <p class="summary-blessing">تقبّل الله تلاوتك.</p>
       <p class="verdict">أُتقنت ${ar(x.first)} آية من أصل ${ar(x.total)} من المحاولة الأولى.</p>
-      ${all.length ? '<div id="summaryPage" class="summary-page"></div><div class="summary-page-controls"><button type="button" class="nav" id="summaryPrev" aria-label="الصفحة السابقة">←</button><span id="summaryPageLabel" class="mute"></span><button type="button" class="nav" id="summaryNext" aria-label="الصفحة التالية">→</button></div>' : '<p class="mute">لم تُسجّل تلاوة آيات في هذه الجلسة.</p>'}
+      ${all.length ? '<p class="mute summary-help">اضغط على أي آية لعرض تفسيرها أو الاستماع إليها.</p><div class="summary-listen"><button type="button" class="alt" id="summaryPick">تحديد آيات للاستماع</button><button type="button" class="main" id="summaryPlay" hidden></button></div><div id="summaryPage" class="summary-page"></div><div class="summary-page-controls"><button type="button" class="nav" id="summaryPrev" aria-label="الصفحة السابقة">←</button><span id="summaryPageLabel" class="mute"></span><button type="button" class="nav" id="summaryNext" aria-label="الصفحة التالية">→</button></div>' : '<p class="mute">لم تُسجّل تلاوة آيات في هذه الجلسة.</p>'}
       <div class="summary-actions"><button class="main" id="sessionReport">ملخص لوردي</button><button class="alt" id="summaryMistakes">دفتر أخطائي</button><button class="alt" id="summaryNotes">دفتر ملاحظاتي</button><button class="alt" id="repeatSession">إعادة التلاوة</button><button class="alt" id="home">اختبار جديد</button></div>`);
     document.body.classList.add('session-summary');
     const pageAyat = () => all.filter(a => a[2] === pages[pageIndex]);
+    let picking = false;
+    const picked = new Set();
+    const drawPick = () => {
+      $('summaryPick').textContent = picking ? 'إلغاء التحديد' : 'تحديد آيات للاستماع';
+      $('summaryPlay').hidden = !picking;
+      $('summaryPlay').disabled = !picked.size;
+      if (!window.HusaryPlayer?.isFrom($('summaryPlay'))) $('summaryPlay').textContent = picked.size ? `الاستماع إلى المحدد (${ar(picked.size)})` : 'اضغط على الآيات لتحديدها';
+    };
+    /* ينتقل المشغّل بين صفحات الملخص مع التلاوة */
+    const followSummary = ref => { const i = pages.indexOf(ayahBy(ref)?.[2]); if (i >= 0 && i !== pageIndex && $('summaryPage')) { pageIndex = i; summaryPageIndex = i; renderPage(); } };
+    const tapAyah = target => {
+      const span = target.closest('.summary-ayah[data-r]'); if (!span) return;
+      const a = ayahBy(span.dataset.r);
+      if (!picking) { openAyahOptions(span.dataset.r, 'summary'); return; }
+      picked.has(a) ? picked.delete(a) : picked.add(a);
+      span.classList.toggle('is-picked', picked.has(a));
+      drawPick();
+    };
     const renderPage = () => {
       const list = pageAyat();
       const firstAyah = list[0], raw = list.map(a => {
         const verse = a[3].replace(/[\s\u00a0]*[٠-٩]+$/u, '').trim();
         const isWrong = x.errors.includes(a);
-        return `<span class="summary-ayah ${isWrong ? 'summary-ayah-wrong' : 'summary-ayah-correct'}">${verse}<span class="summary-ayah-mark"> ${ar(a[1])} </span></span>`;
+        const ref = `${a[0]}:${a[1]}`;
+        return `<span class="summary-ayah ${isWrong ? 'summary-ayah-wrong' : 'summary-ayah-correct'}${picked.has(a) ? ' is-picked' : ''}" data-r="${ref}" role="button" tabindex="0" aria-label="سورة ${esc(name(a[0]))}، الآية ${ar(a[1])}">${window.HusaryPlayer ? window.HusaryPlayer.wrapWords(verse) : verse}<span class="summary-ayah-mark"> ${ar(a[1])} </span></span>`;
       }).join(' ');
       const juz = firstAyah ? firstAyah[7] : 1;
       $('summaryPage').classList.toggle('summary-page-opening', firstAyah && firstAyah[0] === 1);
@@ -1622,6 +1641,18 @@
     };
     if (all.length) {
       renderPage();
+      mushafFollow = followSummary;
+      $('summaryPage').onclick = e => tapAyah(e.target);
+      $('summaryPage').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tapAyah(e.target); } };
+      on('summaryPick', () => {
+        picking = !picking;
+        if (!picking) { picked.clear(); if (window.HusaryPlayer?.isFrom($('summaryPlay'))) stopHusaryPlayback(); renderPage(); }
+        drawPick();
+      });
+      on('summaryPlay', () => {
+        if (window.HusaryPlayer?.isFrom($('summaryPlay'))) { stopHusaryPlayback(); return; }
+        playHusaryAyat([...picked].sort((p, q) => Q.ayat.indexOf(p) - Q.ayat.indexOf(q)), $('summaryPlay'), null, { onStop: () => { if ($('summaryPlay')) drawPick(); } });
+      });
       on('summaryPrev', () => { if (pageIndex) { pageIndex--; summaryPageIndex = pageIndex; renderPage(); } });
       on('summaryNext', () => { if (pageIndex < pages.length - 1) { pageIndex++; summaryPageIndex = pageIndex; renderPage(); } });
     }
