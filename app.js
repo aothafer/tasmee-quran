@@ -1121,7 +1121,7 @@
     const scope = !x.groups ? '' : list.length === 1 ? `الآية ${ar(first)}` : list.length === onPage ? (suraAyat(s).find(a => a[2] === page)[1] === 1 ? 'الصفحة' : 'الصفحة من أولها') : `الآيات من ${ar(first)} إلى ${ar(list.at(-1)[1])}`;
     h(`<header class="recite-meta" aria-label="معلومات التلاوة">
         <p>سورة ${esc(name(s))}</p><p>الصفحة رقم ${ar(page)}</p><p>${x.groups ? `عدد الآيات ${ar(list.length)}` : `عدد آيات السورة ${ar(suraAyat(s).length)}`}</p>
-        <h2>${x.groups ? 'مراجعة مواضع الخطأ' : 'تلاوة الصفحة كاملة'}</h2>
+        <h2>${x.groups ? 'مراجعة الآيات' : 'تلاوة الصفحة كاملة'}</h2>
       </header>
       <div class="recite-grid page-recitation-grid">
       <section class="recite-entry page-entry" aria-label="تلاوة الصفحة">
@@ -1603,14 +1603,17 @@
     h(`<h2>انتهت الجلسة</h2>
       <p class="summary-blessing">تقبّل الله تلاوتك.</p>
       <p class="verdict">أُتقنت ${ar(x.first)} آية من أصل ${ar(x.total)} من المحاولة الأولى.</p>
-      ${all.length ? '<p class="mute summary-help">اضغط على أي آية لعرض تفسيرها أو الاستماع إليها.</p><div class="summary-listen"><button type="button" class="alt" id="summaryPick">تحديد آيات للاستماع</button><button type="button" class="main" id="summaryPlay" hidden></button></div><div id="summaryPage" class="summary-page"></div><div class="summary-page-controls"><button type="button" class="nav" id="summaryPrev" aria-label="الصفحة السابقة">←</button><span id="summaryPageLabel" class="mute"></span><button type="button" class="nav" id="summaryNext" aria-label="الصفحة التالية">→</button></div>' : '<p class="mute">لم تُسجّل تلاوة آيات في هذه الجلسة.</p>'}
+      ${all.length ? '<p class="mute summary-help">اضغط على أي آية لعرض تفسيرها أو الاستماع إليها.</p><div class="summary-listen"><button type="button" class="alt" id="summaryPick">تحديد آيات</button><button type="button" class="main" id="summaryPlay" hidden></button><button type="button" class="main" id="summaryRecite" hidden></button></div><div id="summaryPage" class="summary-page"></div><div class="summary-page-controls"><button type="button" class="nav" id="summaryPrev" aria-label="الصفحة السابقة">←</button><span id="summaryPageLabel" class="mute"></span><button type="button" class="nav" id="summaryNext" aria-label="الصفحة التالية">→</button></div>' : '<p class="mute">لم تُسجّل تلاوة آيات في هذه الجلسة.</p>'}
       <div class="summary-actions"><button class="main" id="sessionReport">ملخص لوردي</button><button class="alt" id="summaryMistakes">دفتر أخطائي</button><button class="alt" id="summaryNotes">دفتر ملاحظاتي</button><button class="alt" id="repeatSession">إعادة التلاوة</button><button class="alt" id="home">اختبار جديد</button></div>`);
     document.body.classList.add('session-summary');
     const pageAyat = () => all.filter(a => a[2] === pages[pageIndex]);
     let picking = false;
     const picked = new Set();
     const drawPick = () => {
-      $('summaryPick').textContent = picking ? 'إلغاء التحديد' : 'تحديد آيات للاستماع';
+      $('summaryPick').textContent = picking ? 'إلغاء التحديد' : 'تحديد آيات';
+      $('summaryRecite').hidden = !picking;
+      $('summaryRecite').disabled = !picked.size;
+      $('summaryRecite').textContent = 'تسميع المحدد';
       $('summaryPlay').hidden = !picking;
       $('summaryPlay').disabled = !picked.size;
       if (!window.HusaryPlayer?.isFrom($('summaryPlay'))) $('summaryPlay').textContent = picked.size ? `الاستماع إلى المحدد (${ar(picked.size)})` : 'اضغط على الآيات لتحديدها';
@@ -1653,6 +1656,7 @@
         if (window.HusaryPlayer?.isFrom($('summaryPlay'))) { stopHusaryPlayback(); return; }
         playHusaryAyat([...picked].sort((p, q) => Q.ayat.indexOf(p) - Q.ayat.indexOf(q)), $('summaryPlay'), null, { onStop: () => { if ($('summaryPlay')) drawPick(); } });
       });
+      on('summaryRecite', () => { const ayat = [...picked].sort((p, q) => Q.ayat.indexOf(p) - Q.ayat.indexOf(q)); stopHusaryPlayback(); askReviewChoice(ayat, ayat); });
       on('summaryPrev', () => { if (pageIndex) { pageIndex--; summaryPageIndex = pageIndex; renderPage(); } });
       on('summaryNext', () => { if (pageIndex < pages.length - 1) { pageIndex++; summaryPageIndex = pageIndex; renderPage(); } });
     }
