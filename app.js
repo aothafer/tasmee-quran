@@ -1472,20 +1472,29 @@
     if (auto) $('check').click();
   }
 
-  /* جزء المصحف أثناء التسميع: الآية الحالية وما قبلها (حتى ١٠ آيات من السورة نفسها) */
+  /* جزء المصحف أثناء التسميع: من قبيل أول خطأ سابق في السورة (ببضع آيات) إلى الآية الحالية.
+     إن امتد المقطع على صفحتين دُمجتا في صفحة طويلة، وإن زاد على ذلك عُرض صفحةً صفحةً بالأسهم. */
   function drawPeek(box, current) {
-    const list = suraAyat(current[0]).filter(a => a[1] >= current[1] - 10 && a[1] <= current[1]);
-    const pages = [...new Set(list.map(a => a[2]))];
-    /* الآيات السابقة التي وقع فيها خطأ: في هذا الورد أو المحفوظة في دفتر الأخطاء */
+    const [sura, num, page] = current;
+    /* الآيات التي وقع فيها خطأ: في هذا الورد أو المحفوظة في دفتر الأخطاء */
     const saved = new Set([...book.values()].map(e => `${e.s}:${e.n}`));
     const wrong = a => a !== current && ((session?.errors || []).includes(a) || saved.has(`${a[0]}:${a[1]}`));
-    const legend = `<div class="mushaf-error-legend"><span><i class="peek-key"></i>الآية الحالية</span>${list.some(wrong) ? '<span><i class="current-key"></i>آيات سبق فيها خطأ</span>' : ''}</div>`;
-    box.innerHTML = legend + pages.map(page => `<div class="summary-page mushaf-error-page"><header class="mushaf-page-head"><span>سورة ${esc(name(current[0]))}</span><span>الجزء ${ar(list.find(a => a[2] === page)[7])}</span></header><div class="mushaf-page-body" dir="rtl">${list.filter(a => a[2] === page).map(a => {
+    const before = suraAyat(sura).filter(a => a[1] <= num);
+    const first = before.findIndex(wrong), onPage = before.findIndex(a => a[2] === page);
+    const list = before.slice(first < 0 ? onPage : Math.max(0, Math.min(first - 4, onPage))); /* أربع آيات قبل أول خطأ ليتضح موضعه */
+    const pages = [...new Set(list.map(a => a[2]))], paged = pages.length > 2;
+    const verses = p => list.filter(a => a[2] === p).map(a => {
       const verse = a[3].replace(/[\s\u00a0]*[٠-٩]+$/u, '').trim();
       return `<span class="summary-ayah${a === current ? ' peek-current' : wrong(a) ? ' peek-wrong' : ''}" data-r="${a[0]}:${a[1]}">${window.HusaryPlayer ? window.HusaryPlayer.wrapWords(verse) : verse}<span class="summary-ayah-mark"> ${ar(a[1])} </span></span>`;
-    }).join(' ')}</div><footer class="mushaf-page-foot">${ar(page)}</footer></div>`).join('');
-    /* نُظهر آخر المقطع حيث الآية الحالية */
-    box.querySelectorAll('.mushaf-page-body').forEach(body => { body.scrollTop = body.scrollHeight; });
+    }).join(' ');
+    const sheet = shown => `<div class="summary-page mushaf-error-page"><header class="mushaf-page-head"><span>سورة ${esc(name(sura))}</span><span>الجزء ${ar(list.find(a => a[2] === shown[0])[7])}</span></header><div class="mushaf-page-body" dir="rtl">${shown.map(verses).join(`<span class="peek-break">صفحة ${ar(shown[1])}</span>`)}</div><footer class="mushaf-page-foot">${shown.map(ar).join(' – ')}</footer></div>`;
+    const legend = `<div class="mushaf-error-legend"><span><i class="peek-key"></i>الآية الحالية</span>${list.some(wrong) ? '<span><i class="current-key"></i>آيات سبق فيها خطأ</span>' : ''}</div>`;
+    let index = pages.length - 1; /* نبدأ بصفحة الآية الحالية */
+    const draw = () => {
+      box.innerHTML = legend + sheet(paged ? [pages[index]] : pages) + (paged ? `<div class="summary-page-controls"><button type="button" class="nav" data-peek="-1" aria-label="الصفحة السابقة"${index ? '' : ' disabled'}>←</button><span class="mute">الصفحة ${ar(pages[index])}</span><button type="button" class="nav" data-peek="1" aria-label="الصفحة التالية"${index < pages.length - 1 ? '' : ' disabled'}>→</button></div>` : '');
+      box.querySelectorAll('[data-peek]').forEach(button => { button.onclick = () => { index += +button.dataset.peek; draw(); }; });
+    };
+    draw();
     box.querySelector('.peek-current')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
