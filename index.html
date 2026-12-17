@@ -502,6 +502,47 @@ body.husary-open{padding-bottom:190px}
 #summaryPage .summary-ayah{cursor:pointer}
 #summaryPage .summary-ayah.is-picked{background:#cfe8da;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 #summaryPage .summary-ayah.hz-playing{background:#e8f2eb}
+/* بطاقات السور، ونافذة الأخطاء والملاحظات المربعة */
+.sura-cards{display:flex;flex-direction:column;gap:10px;margin:12px 0}
+.sura-card{width:100%;display:flex;align-items:center;gap:12px;text-align:right;cursor:pointer}
+.sura-card-text{display:flex;flex-direction:column;gap:2px}.sura-card-text small{font-size:13px;opacity:.75}
+.sura-card .nno{display:grid;place-items:center;border-radius:50%;background:#176b4d;color:#fff}
+.sura-back{width:auto;margin:6px 0}
+.square-backdrop .note-modal.square-dialog{display:flex;flex-direction:column;box-sizing:border-box;width:min(640px,100%);height:min(680px,88vh);height:min(680px,88dvh);max-height:100%;padding:0;overflow:hidden;background:#fff;color:#17211d;border:1px solid #16805a;border-radius:20px}
+.square-head{position:relative;padding:18px 58px 12px;border-bottom:1px solid #d4e5da;text-align:center}
+.square-head h2{margin:0;font-size:21px;color:#176b4d;white-space:pre-wrap;overflow-wrap:anywhere;max-height:22vh;overflow:auto}
+.square-head p{margin:4px 0 0}.square-head .mistake-select-all{display:inline-flex;margin:8px 0 0}
+.square-head .note-modal-close{top:12px;left:12px}
+.square-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:16px}
+.square-foot{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:12px 14px;border-top:1px solid #d4e5da}
+.square-foot button{width:auto;min-width:0;margin:0;padding:9px 16px;font-size:15px}
+.square-foot button:disabled{opacity:.5}
+.square-dialog .note-modal-verses{max-height:none;overflow:visible;padding:0;border:0;background:transparent}
+.square-dialog .note-modal-verses li{padding:18px 4px;text-align:center}
+.square-dialog .mushaf{line-height:2.3;text-align:center}
+.page-cards{display:flex;flex-direction:column;gap:10px}
+.square-dialog .page-card{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;margin:0;padding:14px 16px;border:1px solid #cfe1d7;border-radius:14px;background:#fbfdfb;color:#173d2f;text-align:right;font:inherit}
+.page-card small{display:block;font-size:13px;opacity:.75}.page-card-go{font-size:14px;color:#176b4d}
+.square-dialog .mistake-verse{margin:0 0 14px;padding:14px;border:1px solid #cfe1d7;border-radius:14px}
+.square-dialog .mistake-details{margin:8px 0 0;padding:0;list-style:none}
+.mistake-tools{display:flex;gap:14px;justify-content:flex-end}
+.square-dialog .mistake-tools button{width:auto;min-width:0;margin:4px 0 0;padding:2px 0;border:0;background:transparent;color:#176b4d;font-size:13px;text-decoration:underline}
+.square-dialog .mistake-tools button[data-act="del"]{color:#b3261e}
+.review-choice{z-index:6000!important}
+#husaryBar{z-index:5500!important}
+body:has(#husaryBar:not([hidden])) .square-backdrop{padding-bottom:130px}
+body.notebook-screen .book-column .sura-card{background:#fff!important;color:#173d2f!important;border:1px solid #cfe1d7!important}
+body.notebook-screen .sura-cards+.book-bottom-action{position:static;display:flex;justify-content:center;background:transparent}
+.square-dialog .square-foot button[data-back],.square-dialog .square-foot button[data-all]{background:#fff!important;color:#176b4d!important;border:1px solid #16805a!important}
+:root[data-theme="dark"] body.notebook-screen .book-column .sura-card{background:#151d19!important;color:#e9f1eb!important;border-color:#34473c!important}
+:root[data-theme="dark"] .square-dialog .square-foot button[data-back],:root[data-theme="dark"] .square-dialog .square-foot button[data-all]{background:#101713!important;color:#75d5ad!important;border-color:#45604f!important}
+:root[data-theme="dark"] .square-backdrop .note-modal.square-dialog{background:#151d19;color:#e9f1eb;border-color:#45604f}
+:root[data-theme="dark"] :is(.square-head,.square-foot,.square-dialog .mistake-verse,.square-dialog .note-modal-verses li){border-color:#34473c}
+:root[data-theme="dark"] .square-head h2,:root[data-theme="dark"] .page-card-go{color:#65d4a6}
+:root[data-theme="dark"] .square-dialog .page-card{background:#101713;color:#e9f1eb;border-color:#34473c}
+:root[data-theme="dark"] .square-dialog .mistake-verse{background:#101713}
+:root[data-theme="dark"] .square-dialog .mistake-tools button{color:#65d4a6;background:transparent}
+:root[data-theme="dark"] .square-dialog .mistake-tools button[data-act="del"]{color:#ffa8a8}
 </style>
 
 </body></html>
