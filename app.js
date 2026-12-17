@@ -812,10 +812,13 @@
     const allNotes = [...notes].sort((p,q)=>(p[1].at||0)-(q[1].at||0));
     const belongsToJuz = v => noteJuzShown !== null && (!noteJuzShown || (v.refs||[]).some(ref => { const a=ayahBy(ref); return a && a[7]===noteJuzShown; }));
     const inJuzNotes = allNotes.filter(([,v])=>belongsToJuz(v));
-    const noteSuras=[...new Set(inJuzNotes.flatMap(([,v])=>(v.refs||[]).map(ayahBy).filter(Boolean).map(a=>a[0])))].sort((a,b)=>a-b);
+    /* السور المعروضة هي سور الجزء المختار وحده، وإن ارتبطت الملاحظة بآيات من أجزاء أخرى */
+    const juzAyat=v=>(v.refs||[]).map(ayahBy).filter(a=>a && (!noteJuzShown || a[7]===noteJuzShown));
+    const noteSuras=[...new Set(inJuzNotes.flatMap(([,v])=>juzAyat(v).map(a=>a[0])))].sort((a,b)=>a-b);
+    const inSura=s=>inJuzNotes.filter(([,v])=>juzAyat(v).some(a=>a[0]===s));
     if(noteSuraShown && !noteSuras.includes(noteSuraShown)) noteSuraShown=0;
-    const list = noteSuraShown ? inJuzNotes.filter(([,v])=>(v.refs||[]).some(ref=>ayahBy(ref)?.[0]===noteSuraShown)) : [];
-    const noteSuraCards=noteSuras.map(s=>`<button type="button" class="nc note-open-card sura-card" data-note-sura="${s}"><span class="nno">${ar(s)}</span><span class="sura-card-text"><b>سورة ${name(s)}</b><small>${noteCount(inJuzNotes.filter(([,v])=>(v.refs||[]).some(ref=>ayahBy(ref)?.[0]===s)).length)}</small></span><span class="note-open-arrow" aria-hidden="true">←</span></button>`).join('');
+    const list = noteSuraShown ? inSura(noteSuraShown) : [];
+    const noteSuraCards=noteSuras.map(s=>`<button type="button" class="nc note-open-card sura-card" data-note-sura="${s}"><span class="nno">${ar(s)}</span><span class="sura-card-text"><b>سورة ${name(s)}</b><small>${noteCount(inSura(s).length)}</small></span><span class="note-open-arrow" aria-hidden="true">←</span></button>`).join('');
     const PER=8, pages=Math.max(1,Math.ceil(list.length/PER)); notePage=Math.min(notePage,pages-1);
     const shown=list.slice(notePage*PER,(notePage+1)*PER);
     const num=new Map(allNotes.map(([k],i)=>[k,i+1]));
