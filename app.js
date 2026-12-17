@@ -259,9 +259,42 @@
     });
   }
 
-  function reviewSession(list) {
-    session = { s: list[0][0], all: [], list, pages: [0], pi: 0, ai: 0, first: 0, total: 0, review: [], errors: [], forgot: [], results: new Map(), mixed: true, reviewOnly: true, voice: !!store.get().voice, tashkeel: store.get().tash !== false && !store.get().voice };
-    recite();
+  /* آيات الصفحة الحالية: في مراجعة الدفتر تأتي من المجموعات المحددة، وفي الورد العادي من السورة */
+  function setPageList(x) {
+    if (x.groups) { x.list = x.groups[x.pi]; x.s = x.list[0][0]; }
+    else x.list = sessionPageAyat(x, x.pages[x.pi]);
+  }
+
+  function reviewSession(list, choice) {
+    const voice = !!store.get().voice && !choice.tashkeel;
+    session = { s: list[0][0], all: [], list, pages: [0], pi: 0, ai: 0, first: 0, total: 0, review: [], errors: [], forgot: [], results: new Map(), mixed: true, reviewOnly: true, voice, tashkeel: choice.tashkeel && !voice };
+    if (!choice.whole) { recite(); return; }
+    /* بمقدار صفحة: تُجمع الآيات المحددة بحسب السورة والصفحة */
+    const groups = new Map();
+    list.forEach(a => { const key = `${a[0]}:${a[2]}`; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(a); });
+    Object.assign(session, { whole: true, mixed: false, groups: [...groups.values()], pages: [...groups.values()].map(g => g[0][2]) });
+    setPageList(session);
+    pageWhole();
+  }
+
+  /* قبل إعادة تسميع آيات الدفتر: يختار المستخدم طريقة التلاوة وشكلها */
+  function askReviewChoice(list) {
+    const overlay = document.createElement('div');
+    overlay.className = 'ayah-action-backdrop review-choice';
+    overlay.innerHTML = `<section class="ayah-action-dialog" role="dialog" aria-modal="true" aria-labelledby="reviewChoiceTitle">
+      <header class="ayah-action-head"><h2 id="reviewChoiceTitle">كيف تريد تسميع الآيات؟</h2><button type="button" class="alt" data-close>إغلاق</button></header>
+      <label>طريقة التلاوة<select id="reviewTash"><option value="" selected disabled>اختر طريقة التلاوة</option><option value="1">بالضبط (الحروف وتشكيل الكلمات)</option><option value="0">بدون الضبط (الكلمات فقط)</option></select></label>
+      <label>شكل التلاوة<select id="reviewView"><option value="" selected disabled>اختر مقدار التلاوة</option><option value="0">بمقدار آية</option><option value="1">بمقدار صفحة</option></select></label>
+      <button type="button" class="main review-choice-start" data-start disabled>ابدأ التلاوة</button>
+    </section>`;
+    document.body.append(overlay);
+    const tash = overlay.querySelector('#reviewTash'), view = overlay.querySelector('#reviewView'), start = overlay.querySelector('[data-start]');
+    tash.onchange = view.onchange = () => { start.disabled = !(tash.value && view.value); };
+    overlay.onclick = e => {
+      if (e.target === overlay || e.target.closest('[data-close]')) overlay.remove();
+      else if (e.target.closest('[data-start]')) { overlay.remove(); reviewSession(list, { tashkeel: tash.value === '1', whole: view.value === '1' }); }
+    };
+    tash.focus();
   }
 
   let juzShown = null, errorSuraShown = 0, noteJuzShown = null, noteSuraShown = 0, nbPage = 0;
@@ -304,7 +337,7 @@
     if ($('manualMistakeNote')) $('manualMistakeNote').oninput = () => { mistakeSearchState.note=$('manualMistakeNote').value; };
     if ($('mistakeSearchMore')) $('mistakeSearchMore').onclick = () => { mistakeSearchState.more += 30; notebook(); };
     if ($('manualMistakeSave')) $('manualMistakeSave').onclick = async () => { const a=selectedAyah; if(!a)return; const entry={s:a[0],n:a[1],type:'ayah',note:mistakeSearchState.note.trim()}, key=keyOf(entry), old=book.get(key); if(old){old.note=entry.note;saveLocal();await ready;await push(key,old);}else await addEntry(entry); juzShown=juzShown||a[7]; errorSuraShown=a[0]; mistakeSearchState.message='أُضيفت الآية إلى دفتر أخطائك.'; mistakeSearchState.selected=null; notebook(); };
-    const replay = list => { const unique=[...new Set(list)].filter(Boolean).sort((a,b)=>Q.ayat.indexOf(a)-Q.ayat.indexOf(b)); if(unique.length) reviewSession(unique); };
+    const replay = list => { const unique=[...new Set(list)].filter(Boolean).sort((a,b)=>Q.ayat.indexOf(a)-Q.ayat.indexOf(b)); if(unique.length) askReviewChoice(unique); };
     const focusedReplay = targets => {
       const ordered=[...new Set(targets)].sort((a,b)=>Q.ayat.indexOf(a)-Q.ayat.indexOf(b)), runs=[];
       ordered.forEach(a => { const run=runs[runs.length-1]; if(run && a[0]===run.at(-1)[0] && Q.ayat.indexOf(a)===Q.ayat.indexOf(run.at(-1))+1) run.push(a); else runs.push([a]); });
@@ -819,6 +852,7 @@
           s: x.s, pages: x.pages, ayahRange: x.ayahRange ? x.ayahRange.map(ayahRef) : null,
           pi: x.pi, ai: x.ai, first: x.first, total: x.total, tashkeel: x.tashkeel,
           voice: x.voice, whole: x.whole, mixed: !!x.mixed, reviewOnly: !!x.reviewOnly,
+          queue: x.reviewOnly ? (x.groups || [x.list]).map(g => g.map(a => `${a[0]}:${a[1]}`)) : null, grouped: !!x.groups,
           review: (x.review || []).map(ayahRef), errors: (x.errors || []).map(ayahRef),
           forgot: (x.forgot || []).map(ayahRef), seen: (x.seen || []).map(ayahRef),
           results: [...(x.results || new Map())].map(([a, v]) => [ayahRef(a), v]),
@@ -866,7 +900,12 @@
         results: new Map((v.results || []).map(([ref, result]) => [ayahFromRef(ref), result]).filter(([a]) => a)),
         sts: new Map((v.sts || []).map(([ref, status]) => [ayahFromRef(ref), status]).filter(([a]) => a))
       };
-      x.list = pages.length ? sessionPageAyat(x, pages[x.pi]) : [];
+      if (x.reviewOnly && v.queue) {
+        /* مراجعة الدفتر: نستعيد الآيات المحددة نفسها */
+        const groups = v.queue.map(g => g.map(ayahFromRef).filter(Boolean));
+        if (v.grouped) { x.groups = groups; setPageList(x); } else x.list = groups[0];
+        x.s = x.list[0][0];
+      } else x.list = pages.length ? sessionPageAyat(x, pages[x.pi]) : [];
       x.ai = Math.min(x.ai, Math.max(0, x.list.length - 1));
     }
     if (saved.view === 'welcome') welcome();
@@ -1070,8 +1109,8 @@
     const x = session, list = x.list, s = x.s, page = x.pages[x.pi], withT = x.tashkeel && !x.voice;
     const first = list[0][1];
     h(`<header class="recite-meta" aria-label="معلومات التلاوة">
-        <p>سورة ${esc(name(s))}</p><p>الصفحة رقم ${ar(page)}</p><p>عدد آيات السورة ${ar(suraAyat(s).length)}</p>
-        <h2>تلاوة الصفحة كاملة</h2>
+        <p>سورة ${esc(name(s))}</p><p>الصفحة رقم ${ar(page)}</p><p>${x.groups ? `عدد الآيات ${ar(list.length)}` : `عدد آيات السورة ${ar(suraAyat(s).length)}`}</p>
+        <h2>${x.groups ? 'تلاوة الآيات المحددة من الصفحة' : 'تلاوة الصفحة كاملة'}</h2>
       </header>
       <div class="recite-grid page-recitation-grid">
       <section class="recite-entry page-entry" aria-label="تلاوة الصفحة">
@@ -1094,8 +1133,8 @@
     mountDictation(t, withT);
     const doneSt = a => { if (!x.sts.has(a)) { x.sts.set(a, { tried: false, solved: false }); x.total++; } return x.sts.get(a); };
     x.sts = x.sts || new Map(); x.seen = x.seen || []; x.results = x.results || new Map();
-    if ($('prevP')) on('prevP', () => { x.pi--; const page = x.pages[x.pi]; x.list = sessionPageAyat(x, page); x.ai = 0; pageWhole(); });
-    on('nextP', () => { if (x.pi + 1 < x.pages.length) { x.pi++; const page = x.pages[x.pi]; x.list = sessionPageAyat(x, page); x.ai = 0; pageWhole(); } else summary(); });
+    if ($('prevP')) on('prevP', () => { x.pi--; setPageList(x); x.ai = 0; pageWhole(); });
+    on('nextP', () => { if (x.pi + 1 < x.pages.length) { x.pi++; setPageList(x); x.ai = 0; pageWhole(); } else summary(); });
     if ($('quit')) on('quit', () => summary());
     on('check', () => {
       if (!t.value.trim()) { $('out').textContent = 'أدخل نص الصفحة أولًا.'; return; }
@@ -1575,7 +1614,7 @@
     }
     on('summaryMistakes', notebook);
     on('summaryNotes', () => notesView({ id: null, refs: [], text: '' }));
-    on('repeatSession', () => { x.pi=0; x.ai=0; if (!x.reviewOnly) x.list=sessionPageAyat(x,x.pages[0]); if(x.whole)pageWhole();else recite(); });
+    on('repeatSession', () => { x.pi=0; x.ai=0; if (!x.reviewOnly || x.groups) setPageList(x); if(x.whole)pageWhole();else recite(); });
     on('home', setup);
     on('sessionReport', () => {
       document.querySelector('.session-report-overlay')?.remove();
