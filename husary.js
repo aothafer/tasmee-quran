@@ -131,7 +131,7 @@
     let from = -1, to = -1;
     if (t && !st.done) for (let k = 1; k < t.length; k += 3) if (ms * 100 >= t[k + 2]) { from = t[k]; to = t[k + 1]; }
 
-    const onPage = document.querySelector(`.mushaf-reader-page .summary-ayah[data-r="${refOf(a)}"], .recite-peek .summary-ayah[data-r="${refOf(a)}"]`);
+    const onPage = document.querySelector(`.mushaf-reader-page .summary-ayah[data-r="${refOf(a)}"], .recite-peek .summary-ayah[data-r="${refOf(a)}"], #summaryPage .summary-ayah[data-r="${refOf(a)}"]`);
     const textBox = el('.hz-text');
     textBox.hidden = !!onPage || !!st.opt.hideText;
     const target = onPage || textBox;
