@@ -32,7 +32,12 @@
   /* حالة الميكروفون الحالية: تُستعمل لإظهار الزر على حقيقته عند الانتقال بين الآيات والصفحات، ويبدأ التسجيل الصوتي ويتوقف معه */
   let dictState = 'idle';
   const micLabel = s => s === 'idle' ? 'اتلُ بصوتك' : s === 'starting' ? 'جارٍ فتح الميكروفون…' : 'إيقاف التسجيل';
-  dictReady.then(() => { if (dict) dict.onState(e => { dictState = e.state; window.TasmeeRecorder?.dictState(e.state); }); });
+  dictReady.then(() => { if (dict) dict.onState(e => {
+    dictState = e.state;
+    /* بدأ الميكروفون: يقف تشغيل تسجيلها وتلاوة الحصري فورًا حتى لا يلتقطهما الميكروفون ولا يتداخلا مع تلاوتها */
+    if (e.state !== 'idle') { window.TasmeeRecorder?.stopPlayback(); stopHusaryPlayback(); }
+    window.TasmeeRecorder?.dictState(e.state);
+  }); });
   const plain = t => String(t).replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '').replace(/ٱ/g, 'ا');
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const LABEL = { wrong: 'كلمة غير صحيحة', missing: 'كلمة ناقصة', extra: 'كلمة زائدة', tashkeel: 'خطأ في الضبط', ayah: 'الآية كاملة غير صحيحة', selected: 'موضع محدد من الآية', review: 'أُضيفت إلى دفتر المراجعة', spelling: 'إملاء فقط' };
@@ -1187,6 +1192,7 @@
       if (dict.active()) { const s0 = dictState !== 'idle' ? dictState : 'listening'; mic.textContent = micLabel(s0); say(s0 === 'starting' ? 'جارٍ فتح الميكروفون… لو ظهر سؤال إذن، وافق.' : 'جارٍ الاستماع، تابع التلاوة…'); }
       mic.onclick = () => {
         if (dict.active()) { dict.stop().catch(() => {}); return; }
+        window.TasmeeRecorder?.stopPlayback(); stopHusaryPlayback();
         window.TasmeeRecorder?.prepare();
         const opts = noLang ? undefined : { language: 'ar' };
         dict.start(opts).catch(err => {
