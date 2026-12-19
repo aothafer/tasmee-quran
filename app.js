@@ -18,7 +18,7 @@
     get() { try { return JSON.parse(localStorage.getItem('tasmee')) || {}; } catch (e) { return {}; } },
     set(v) { try { localStorage.setItem('tasmee', JSON.stringify(v)); } catch (e) {} }
   };
-  const h = (html) => { stopHusaryPlayback(); mushafFollow = null; document.querySelector('[data-global-ayah-modal]')?.remove(); document.body.classList.remove('welcome-pending', 'welcome-active', 'welcome-revealed', 'setup-screen', 'recitation-screen', 'session-summary', 'notebook-screen', 'quran-screen'); app.innerHTML = '<section>' + html + '</section>'; Promise.resolve().then(saveAppState); };
+  const h = (html) => { stopHusaryPlayback(); window.TasmeeRecorder?.stopPlayback(); mushafFollow = null; document.querySelector('[data-global-ayah-modal]')?.remove(); document.body.classList.remove('welcome-pending', 'welcome-active', 'welcome-revealed', 'setup-screen', 'recitation-screen', 'session-summary', 'notebook-screen', 'quran-screen'); app.innerHTML = '<section>' + html + '</section>'; Promise.resolve().then(saveAppState); };
   const $ = id => document.getElementById(id);
   const on = (id, fn) => { $(id).onclick = fn; };
   const suraAyat = s => Q.ayat.filter(a => a[0] === s);
@@ -29,6 +29,10 @@
   let reciteOverride = null, summaryPageIndex = 0;
   const smpReady = (async () => { try { if (window.claude) smp = await claude.use('sample'); } catch (e) {} })();
   const dictReady = (async () => { try { if (window.claude) dict = await claude.use('dictation'); } catch (e) {} })();
+  /* حالة الميكروفون الحالية: تُستعمل لإظهار الزر على حقيقته عند الانتقال بين الآيات والصفحات، ويبدأ التسجيل الصوتي ويتوقف معه */
+  let dictState = 'idle';
+  const micLabel = s => s === 'idle' ? 'اتلُ بصوتك' : s === 'starting' ? 'جارٍ فتح الميكروفون…' : 'إيقاف التسجيل';
+  dictReady.then(() => { if (dict) dict.onState(e => { dictState = e.state; window.TasmeeRecorder?.dictState(e.state); }); });
   const plain = t => String(t).replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '').replace(/ٱ/g, 'ا');
   const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const LABEL = { wrong: 'كلمة غير صحيحة', missing: 'كلمة ناقصة', extra: 'كلمة زائدة', tashkeel: 'خطأ في الضبط', ayah: 'الآية كاملة غير صحيحة', selected: 'موضع محدد من الآية', review: 'أُضيفت إلى دفتر المراجعة', spelling: 'إملاء فقط' };
@@ -626,6 +630,7 @@
   let mushafFollow = null;
   function stopHusaryPlayback() { window.HusaryPlayer?.stop(); }
   function playHusaryAyat(ayat, button, from, more = {}) {
+    window.TasmeeRecorder?.stopPlayback();
     window.HusaryPlayer?.play(ayat, { button, from, label: button?.textContent, title: a => `سورة ${name(a[0])}، الآية ${ar(a[1])}`, follow: ref => mushafFollow?.(ref), ...more });
   }
 
@@ -643,10 +648,11 @@
   function openPageCorrection(ref, draft, answer, summary, withT, onReview) {
     const a=ayahBy(ref);if(!a)return;const [s,n]=a;let modal=$('ayahActionModal');
     if(!modal){document.body.insertAdjacentHTML('beforeend','<div id="ayahActionModal" class="ayah-action-backdrop" data-global-ayah-modal hidden></div>');modal=$('ayahActionModal');}
-    modal.innerHTML=`<section class="ayah-action-dialog page-answer-dialog" role="dialog" aria-modal="true" aria-labelledby="pageAnswerTitle"><header class="ayah-action-head"><h2 id="pageAnswerTitle">سورة ${esc(name(s))}، الآية ${ar(n)}</h2><button type="button" class="alt" id="pageAnswerClose">إغلاق</button></header><button type="button" class="recite-mic page-answer-mic" id="pageAnswerMic" hidden>اتلُ بصوتك</button><label class="page-answer-label" for="pageAnswerInput">صحّح الآية هنا</label><textarea id="pageAnswerInput" class="page-answer-input mushaf" aria-label="صحّح الآية هنا" spellcheck="false" autocomplete="off" autocorrect="off"></textarea><p class="mute" id="pageAnswerStatus" role="status"></p><div class="page-answer-actions"><button type="button" class="main" id="pageAnswerCheck">إعادة التصحيح</button><button type="button" class="hint" id="pageAnswerReveal">أظهر الإجابة</button><button type="button" class="alt" id="pageAnswerError">إضافة إلى دفتر أخطائي</button><button type="button" class="alt" id="pageAnswerNote">إضافة إلى دفتر ملاحظاتي</button></div><div class="page-answer-reveal" id="pageAnswerRevealContent" hidden><h3>الإجابة الصحيحة</h3><div class="mushaf page-answer-verse">${answer}</div><h3>ملخص الأخطاء</h3>${summary}<div class="row page-answer-extra-actions"><button type="button" class="alt" id="pageAnswerMushaf">عرض الآية والأخطاء في المصحف</button><button type="button" class="alt" id="pageAnswerTafsir">تفسير الآية</button></div></div></section>`;
+    modal.innerHTML=`<section class="ayah-action-dialog page-answer-dialog" role="dialog" aria-modal="true" aria-labelledby="pageAnswerTitle"><header class="ayah-action-head"><h2 id="pageAnswerTitle">سورة ${esc(name(s))}، الآية ${ar(n)}</h2><button type="button" class="alt" id="pageAnswerClose">إغلاق</button></header><button type="button" class="recite-mic page-answer-mic" id="pageAnswerMic" hidden>اتلُ بصوتك</button>${recBoxHtml('pageAnswerRec')}<label class="page-answer-label" for="pageAnswerInput">صحّح الآية هنا</label><textarea id="pageAnswerInput" class="page-answer-input mushaf" aria-label="صحّح الآية هنا" spellcheck="false" autocomplete="off" autocorrect="off"></textarea><p class="mute" id="pageAnswerStatus" role="status"></p><div class="page-answer-actions"><button type="button" class="main" id="pageAnswerCheck">إعادة التصحيح</button><button type="button" class="hint" id="pageAnswerReveal">أظهر الإجابة</button><button type="button" class="alt" id="pageAnswerError">إضافة إلى دفتر أخطائي</button><button type="button" class="alt" id="pageAnswerNote">إضافة إلى دفتر ملاحظاتي</button></div><div class="page-answer-reveal" id="pageAnswerRevealContent" hidden><h3>الإجابة الصحيحة</h3><div class="mushaf page-answer-verse">${answer}</div><h3>ملخص الأخطاء</h3>${summary}<div class="row page-answer-extra-actions"><button type="button" class="alt" id="pageAnswerMushaf">عرض الآية والأخطاء في المصحف</button><button type="button" class="alt" id="pageAnswerTafsir">تفسير الآية</button></div></div></section>`;
     const input=modal.querySelector('#pageAnswerInput');input.value=draft;
     const pageInput=$('t'),pageMic=$('mic');
     modal.hidden=false;
+    mountRecorder('pageAnswerRec',`a:${s}:${n}`,[a],'لهذه الآية');
     const waitUntilIdle=()=>new Promise(resolve=>{
       if(!dict||!dict.active()){resolve();return;}
       let off=()=>{},timer;
@@ -658,8 +664,8 @@
     const pausePageDictation=async()=>{await waitUntilIdle();if(dictOff){dictOff();dictOff=null;}if(pageMic){delete pageMic.dataset.on;pageMic.textContent='اتلُ بصوتك';pageMic.onclick=null;}if(!modal.hidden)await mountDictation(input,withT,{mic:'pageAnswerMic',status:'pageAnswerStatus'});};
     const micReady=pausePageDictation();
     let closing=false;
-    const close=async()=>{if(closing)return;closing=true;await micReady;await waitUntilIdle();if(dictOff){dictOff();dictOff=null;}const modalMic=modal.querySelector('#pageAnswerMic');if(modalMic){delete modalMic.dataset.on;modalMic.textContent='اتلُ بصوتك';}document.querySelector('#pageAnswerTafsirModal')?.remove();modal.hidden=true;if(pageInput?.isConnected&&pageMic?.isConnected){delete pageMic.dataset.on;pageMic.textContent='اتلُ بصوتك';await mountDictation(pageInput,withT);}};
-    modal.onclick=async e=>{if(e.target===modal||e.target.closest('#pageAnswerClose')){await close();return;}if(e.target.closest('#pageAnswerCheck')){const result=Tasmee.check(s,n,a[4],a[5],input.value,a[3],a[6],{noTashkeel:!withT}),status=$('pageAnswerStatus');onReview?.(result.items,result);status.textContent=result.ok?'أحسنت، بارك الله عليك.':'ما زالت في الآية مواضع تحتاج إلى تصحيح؛ راجعها ثم أعد التصحيح.';status.classList.toggle('page-answer-success',result.ok);status.classList.toggle('page-answer-retry',!result.ok);return;}if(e.target.closest('#pageAnswerReveal')){const box=modal.querySelector('#pageAnswerRevealContent');box.hidden=!box.hidden;if(!box.hidden)playHusaryAyat([a],null,'', $('pageAnswerStatus'));return;}if(e.target.closest('#pageAnswerMushaf')){openMushafErrorExcerpt(ref);return;}if(e.target.closest('#pageAnswerTafsir')){const overlay=document.createElement('div');overlay.id='pageAnswerTafsirModal';overlay.className='ayah-action-backdrop page-answer-tafsir-backdrop';overlay.innerHTML=`<section class="ayah-action-dialog page-answer-tafsir-dialog" role="dialog" aria-modal="true" aria-labelledby="pageTafsirTitle"><header class="ayah-action-head"><h2 id="pageTafsirTitle">تفسير الآية</h2><button type="button" class="alt" id="pageTafsirClose">إغلاق</button></header><div class="ayah-tafsir-box" id="pageAnswerTafsirBox"><p class="mute">جارٍ تحميل التفسير الميسّر…</p></div></section>`;document.body.append(overlay);overlay.onclick=ev=>{if(ev.target===overlay||ev.target.closest('#pageTafsirClose'))overlay.remove();};mountTafsir(ref,overlay.querySelector('#pageAnswerTafsirBox'),true);return;}if(e.target.closest('#pageAnswerError')){await close();openAyahSelector(s,n,'errors');return;}if(e.target.closest('#pageAnswerNote')){await close();openAyahOptions(ref,'mushaf','notes');}};
+    const close=async()=>{if(closing)return;closing=true;await micReady;await waitUntilIdle();if(dictOff){dictOff();dictOff=null;}const modalMic=modal.querySelector('#pageAnswerMic');if(modalMic){delete modalMic.dataset.on;modalMic.textContent='اتلُ بصوتك';}document.querySelector('#pageAnswerTafsirModal')?.remove();window.TasmeeRecorder?.stopPlayback();modal.hidden=true;if(session?.whole&&session.pages)window.TasmeeRecorder?.setContext(session.rid,pageUnitOf(session));if(pageInput?.isConnected&&pageMic?.isConnected){delete pageMic.dataset.on;pageMic.textContent='اتلُ بصوتك';await mountDictation(pageInput,withT);}};
+    modal.onclick=async e=>{if(e.target===modal||e.target.closest('#pageAnswerClose')){await close();return;}if(e.target.closest('#pageAnswerCheck')){window.TasmeeRecorder?.cut();const result=Tasmee.check(s,n,a[4],a[5],input.value,a[3],a[6],{noTashkeel:!withT}),status=$('pageAnswerStatus');onReview?.(result.items,result);status.textContent=result.ok?'أحسنت، بارك الله عليك.':'ما زالت في الآية مواضع تحتاج إلى تصحيح؛ راجعها ثم أعد التصحيح.';status.classList.toggle('page-answer-success',result.ok);status.classList.toggle('page-answer-retry',!result.ok);return;}if(e.target.closest('#pageAnswerReveal')){const box=modal.querySelector('#pageAnswerRevealContent');box.hidden=!box.hidden;if(!box.hidden)playHusaryAyat([a],null,'', $('pageAnswerStatus'));return;}if(e.target.closest('#pageAnswerMushaf')){openMushafErrorExcerpt(ref);return;}if(e.target.closest('#pageAnswerTafsir')){const overlay=document.createElement('div');overlay.id='pageAnswerTafsirModal';overlay.className='ayah-action-backdrop page-answer-tafsir-backdrop';overlay.innerHTML=`<section class="ayah-action-dialog page-answer-tafsir-dialog" role="dialog" aria-modal="true" aria-labelledby="pageTafsirTitle"><header class="ayah-action-head"><h2 id="pageTafsirTitle">تفسير الآية</h2><button type="button" class="alt" id="pageTafsirClose">إغلاق</button></header><div class="ayah-tafsir-box" id="pageAnswerTafsirBox"><p class="mute">جارٍ تحميل التفسير الميسّر…</p></div></section>`;document.body.append(overlay);overlay.onclick=ev=>{if(ev.target===overlay||ev.target.closest('#pageTafsirClose'))overlay.remove();};mountTafsir(ref,overlay.querySelector('#pageAnswerTafsirBox'),true);return;}if(e.target.closest('#pageAnswerError')){await close();openAyahSelector(s,n,'errors');return;}if(e.target.closest('#pageAnswerNote')){await close();openAyahOptions(ref,'mushaf','notes');}};
   }
 
   function openAyahOptions(ref, returnTo = 'mushaf', initialMode = 'actions') {
@@ -1164,7 +1170,7 @@
         dict.onPartial(e => { if (e.text) { interimText=e.text.trim();t.value=[baseText,finalText,interimText].filter(Boolean).join(' ');saveAppState();say('جارٍ تفريغ التلاوة في خانة الكتابة…'); } }),
         dict.onFinal(e => { heard = true;interimText='';finalText=[finalText,e.text.trim()].filter(Boolean).join(' ');t.value=[baseText,finalText].filter(Boolean).join(' ');saveAppState();say('ظهر النص المفرّغ في الخانة. راجعه قبل تصحيح الصفحة؛ فقد يخطئ التعرّف الصوتي.'); }),
         dict.onState(e => {
-          mic.textContent = e.state === 'idle' ? 'اتلُ بصوتك' : e.state === 'starting' ? 'جارٍ فتح الميكروفون…' : 'إيقاف التسجيل';
+          mic.textContent = micLabel(e.state);
           if (e.state === 'starting') { heard = false;baseText=t.value.trimEnd();finalText='';interimText='';say('جارٍ فتح الميكروفون… لو ظهر سؤال إذن، وافق.'); }
           else if (e.state === 'listening') say('جارٍ الاستماع، ابدأ التلاوة الآن…');
           else if (e.state === 'idle') {
@@ -1177,8 +1183,11 @@
         })
       ];
       dictOff = () => {offs.forEach(f => f());t.removeEventListener('input',syncTypedText);};
+      /* لو الميكروفون شغّال أصلًا (انتقلنا لآية أو صفحة أخرى) يظهر الزر «إيقاف التسجيل» لا «اتلُ بصوتك» */
+      if (dict.active()) { const s0 = dictState !== 'idle' ? dictState : 'listening'; mic.textContent = micLabel(s0); say(s0 === 'starting' ? 'جارٍ فتح الميكروفون… لو ظهر سؤال إذن، وافق.' : 'جارٍ الاستماع، تابع التلاوة…'); }
       mic.onclick = () => {
         if (dict.active()) { dict.stop().catch(() => {}); return; }
+        window.TasmeeRecorder?.prepare();
         const opts = noLang ? undefined : { language: 'ar' };
         dict.start(opts).catch(err => {
           const c = err && err.code;
@@ -1187,6 +1196,60 @@
           else if (c !== 'stopped') say('تعذّر بدء التسجيل. حاول مرة أخرى.');
         });
       };
+    });
+  }
+
+  /* تسجيل صوت القارئة: يستمر الميكروفون بين الآيات والصفحات، ويُحفظ كل مقطع تحت آيته أو صفحته،
+     فعند الضغط على «تشغيل» يبدأ الصوت من الآية (أو الصفحة) الواقفة عندها مهما كان قبلها من تلاوة. */
+  const pageUnitOf = x => `p:${x.s}:${x.pages[x.pi]}`;
+  function recBoxHtml(p) {
+    return `<div class="rec-box" id="${p}Box" hidden><div class="rec-actions"><button type="button" class="alt" id="${p}Play">تشغيل تسجيل تلاوتي</button><button type="button" class="alt" id="${p}Compare">قارن تلاوتي بالحصري</button></div><label class="rec-toggle"><input type="checkbox" id="${p}On"> سجّل صوتي أثناء التلاوة</label><p class="mute rec-note" id="${p}Note" role="status"></p></div>`;
+  }
+  function mountRecorder(p, unit, ayat, what) {
+    const R = window.TasmeeRecorder, box = $(p + 'Box');
+    if (!R || !R.supported || !box) return;
+    R.setContext(session.rid || (session.rid = Date.now().toString(36)), unit);
+    return dictReady.then(() => {
+      if (!dict || !box.isConnected) return;
+      box.hidden = false;
+      const play = $(p + 'Play'), cmp = $(p + 'Compare'), note = $(p + 'Note'), tog = $(p + 'On');
+      let mode = '', msg = '';
+      const husaryOn = () => !!window.HusaryPlayer?.isFrom(cmp);
+      const hint = () => {
+        if (!R.enabled()) return 'تسجيل الصوت متوقف. فعّل الخيار أعلاه ليُسجَّل صوتك.';
+        const i = R.info(unit);
+        return i ? `يوجد تسجيل ${what} (${ar(Math.max(1, Math.round(i.dur)))} ث).` : 'اتلُ بصوتك ليُسجَّل هنا، ثم استمع إليه وقارنه بالحصري.';
+      };
+      const paint = () => {
+        play.textContent = mode === 'mine' ? 'إيقاف التشغيل' : 'تشغيل تسجيل تلاوتي';
+        if (mode === 'compare') cmp.textContent = 'إيقاف المقارنة';
+        else if (!husaryOn()) cmp.textContent = 'قارن تلاوتي بالحصري';
+        tog.checked = R.enabled();
+        note.textContent = msg || hint();
+      };
+      const stopAll = () => { mode = ''; R.stopPlayback(); window.HusaryPlayer?.stop(); };
+      const run = async kind => {
+        if (mode || husaryOn()) { msg = ''; stopAll(); paint(); return; }
+        msg = '';
+        if (!R.enabled()) { msg = 'تسجيل الصوت متوقف. فعّله أولًا ثم اتلُ بصوتك.'; paint(); return; }
+        if (dict.active()) dict.stop().catch(() => {}); /* حتى لا يلتقط الميكروفون صوت التشغيل فيُفرَّغ في الخانة */
+        await R.flush();
+        if (!box.isConnected) return;
+        if (!R.has(unit)) { msg = `لا يوجد تسجيل ${what} بعد. اضغط «اتلُ بصوتك» وتلُ، ثم ارجع إلى هنا.`; paint(); return; }
+        mode = kind;
+        const afterMine = () => {
+          const was = mode; mode = '';
+          if (was === 'compare' && box.isConnected) playHusaryAyat(ayat, cmp, ayat[0], { hideText: true, label: 'قارن تلاوتي بالحصري' });
+        };
+        const failed = () => { mode = ''; msg = 'تعذّر تشغيل التسجيل.'; };
+        R.play(unit, { onEnd: afterMine, onError: failed, onStop: () => { mode = ''; } });
+        paint();
+      };
+      play.onclick = () => run('mine');
+      cmp.onclick = () => run('compare');
+      tog.onchange = () => { R.setEnabled(tog.checked); msg = ''; paint(); };
+      const off = R.onChange(() => { if (!box.isConnected) { off(); return; } paint(); });
+      paint();
     });
   }
 
@@ -1207,6 +1270,7 @@
         ${x.groups || (!x.pi && first > 1) ? '<div id="ctx" class="review-context"></div>' : ''}
         <h2>${x.groups ? `${x.voice ? 'اتلُ' : 'أدخل'} ${scope}${list.length > 1 ? ` (${list.length === onPage ? 'من الآية ' + ar(first) : 'الصفحة ' + ar(page)})` : ''}` : x.voice ? 'اتلُ الصفحة كاملة بصوتك' : 'أدخل نص الصفحة كاملًا'} ${withT ? 'بالضبط' : 'دون ضبط'}</h2>
         <button type="button" class="recite-mic" id="mic" hidden>اتلُ بصوتك</button>
+        ${recBoxHtml('rec')}
         <textarea id="t" aria-label="أدخل نص الصفحة" spellcheck="false" autocomplete="off" autocorrect="off" style="min-height:260px"></textarea>
         ${withT ? `<div class="keys">${KEYS.map((k, i) => `<button type="button" data-k="${i}" aria-label="${k[1]}">ـ${k[0]}<small>${k[1]}</small></button>`).join('')}</div>` : ''}
         <div class="row"><button class="main big" id="check">صحّح الصفحة</button></div>
@@ -1222,6 +1286,7 @@
     app.querySelectorAll('[data-k]').forEach(b => { b.onpointerdown = e => e.preventDefault(); b.onclick = () => { t.setRangeText(KEYS[b.dataset.k][0], t.selectionStart, t.selectionEnd, 'end'); t.focus(); }; });
     if (dictOff) { dictOff(); dictOff = null; }
     mountDictation(t, withT);
+    mountRecorder('rec', pageUnitOf(x), list, 'لهذه الصفحة');
     if ($('ctx')) { window.scrollTo(0, 0); mountContext($('ctx'), list[0]); $('ctx').scrollTop = $('ctx').scrollHeight; /* تظهر أقرب الآيات إلى نقطة البداية */ }
     const doneSt = a => { if (!x.sts.has(a)) { x.sts.set(a, { tried: false, solved: false }); x.total++; } return x.sts.get(a); };
     x.sts = x.sts || new Map(); x.seen = x.seen || []; x.results = x.results || new Map();
@@ -1230,6 +1295,7 @@
     if ($('quit')) on('quit', () => summary());
     on('check', () => {
       if (!t.value.trim()) { $('out').textContent = 'أدخل نص الصفحة أولًا.'; return; }
+      window.TasmeeRecorder?.cut(); /* ما قيل حتى الآن محاولة مكتملة؛ ما بعدها محاولة جديدة */
       let oR = 0, oU = 0; const meta = [], alts = {}, um = [], sim = [], uth = [];
       list.forEach(a => {
         const cnt = Tasmee.refWords(a[0], a[1], a[4]).length, utn = a[3].trim().split(/\s+/).length;
@@ -1357,7 +1423,7 @@
     smpReady.then(() => { if (smp && !$('mean') && box.isConnected) draw(); });
   }
 
-  const stopDict = () => { if (dictOff) { dictOff(); dictOff = null; } if (dict && dict.active()) dict.stop().catch(() => {}); };
+  const stopDict = () => { window.TasmeeRecorder?.leave(); if (dictOff) { dictOff(); dictOff = null; } if (dict && dict.active()) dict.stop().catch(() => {}); };
 
   const KEYS = [['َ', 'فتحة'], ['ُ', 'ضمة'], ['ِ', 'كسرة'], ['ْ', 'سكون'], ['ً', 'فتحتين'], ['ٌ', 'ضمتين'], ['ٍ', 'كسرتين'], ['ّ', 'شدة']];
 
@@ -1380,6 +1446,7 @@
           ${n === 1 && s !== 1 && s !== 9 ? '<p class="mute">دون البسملة.</p>' : ''}
           ${x.mixed || (!x.pi && !x.ai && a[1] > 1) ? '<div id="ctx" class="review-context"></div>' : ''}
           <button type="button" class="recite-mic" id="mic" hidden>اتلُ بصوتك</button>
+          ${recBoxHtml('rec')}
           <label class="recite-input-label" for="t">نص التلاوة</label>
           <textarea id="t" aria-label="أدخل نص الآية" spellcheck="false" autocomplete="off" autocorrect="off"></textarea>
           ${withT ? `<div class="keys">${KEYS.map((k, i) => `<button type="button" data-k="${i}" aria-label="${k[1]}">ـ${k[0]}<small>${k[1]}</small></button>`).join('')}</div>` : ''}
@@ -1416,12 +1483,14 @@
     /* الميكروفون يفضل شغال بين الآيات وبين وضعي التشكيل وعدمه، ويقفل في الشاشات الأخرى */
     if (dictOff) { dictOff(); dictOff = null; }
     mountDictation(t, withT);
+    mountRecorder('rec', `a:${s}:${n}`, [a], 'لهذه الآية');
     const seen = () => { x.seen = x.seen || []; if (!x.seen.includes(a)) x.seen.push(a); };
     const forgot = () => { if (!x.forgot.includes(a)) x.forgot.push(a); };
     const miss = () => { if (!x.review.includes(a)) x.review.push(a); x.errors = x.errors || []; if (!x.errors.includes(a)) x.errors.push(a); };
     const full = `<p class="mushaf">${uthmani}</p>`;
     on('check', () => {
       if (!t.value.trim()) { $('out').textContent = 'أدخل نص الآية أولًا.'; return; }
+      window.TasmeeRecorder?.cut(); /* ما قيل حتى الآن محاولة مكتملة؛ ما بعدها محاولة جديدة */
       const r = Tasmee.check(s, n, simple, alts, t.value, uthmani, um, { noTashkeel: !withT });
       if (r.ok) { if (!st.tried) { x.first++; } st.solved = true; x.review = x.review.filter(v => v !== a); } else miss();
       recordSessionResult(a, r.ok, r.items.filter(i => i.type !== 'ok' && i.type !== 'spelling'), t.value.trim(), r.items.filter(i => i.type !== 'ok' && i.type !== 'spelling').map(i => ({ missing: 'كلمة ناقصة', extra: 'كلمة زائدة', wrong: 'كلمة غير صحيحة', tashkeel: 'خطأ في الضبط' }[i.type] || 'موضع يحتاج إلى مراجعة')));
@@ -1475,8 +1544,8 @@
       const detailHtml = `<p class="verdict feedback-title">تحقّق من هذه المواضع</p>${feedbackMarkup}${mistakesAction}${saveActions}
         <div class="feedback-answer"><p class="feedback-label">الإجابة الصحيحة</p><p class="mushaf">${plain(uthmani)}</p></div>${spellNote}${acts}${evalHtml}`;
       const hintHtml = `<p class="verdict feedback-title">تحقّق من هذه المواضع</p>${feedbackMarkup}${mistakesAction}${saveActions}
-        <p class="feedback-instructions">أعد تلاوة الآية، ثم اضغط «مراجعة التلاوة». وإن تعذّر عليك تذكّرها، فأظهر الإجابة الصحيحة.</p>
-        <div class="row"><button type="button" class="hint" id="ans">أظهر الإجابة الصحيحة</button></div>${spellNote}${acts}${evalHtml}`;
+        <p class="feedback-instructions">أعد تلاوة الآية، ثم اضغط «مراجعة التلاوة».<span id="ansHelp">${st.peeked ? '' : ' وإن تعذّر عليك تذكّرها، فأظهر الإجابة الصحيحة.'}</span></p>
+        ${st.peeked ? '' : '<div class="row" id="ansRow"><button type="button" class="hint" id="ans">أظهر الإجابة الصحيحة</button></div>'}${spellNote}${acts}${evalHtml}`;
       const openMistakeDialog = () => {
         document.querySelector('.mistake-overlay')?.remove();
         const labels = { missing: 'كلمة ناقصة', extra: 'كلمة زائدة', wrong: 'كلمة غير صحيحة', tashkeel: 'خطأ في الضبط' };
@@ -1547,7 +1616,7 @@
       if (r.ok) paintFull(okHtml);
       else {
         paintFull(hintHtml);
-        $('ans').onclick = () => paintFull(detailHtml);
+        if ($('ans')) $('ans').onclick = () => paintFull(detailHtml);
       }
     });
     if ($('tog')) on('tog', () => recite(!withT));
@@ -1574,6 +1643,10 @@
       $('peek').textContent = open ? 'إخفاء المصحف' : 'اعرض موضعها من المصحف';
       if (!open) return;
       needsReview();
+      /* بعدما عُرضت الآية من المصحف لا معنى لزرار «أظهر الإجابة»؛ فتختفي منه وتبقى كذلك في هذه الآية */
+      st.peeked = true;
+      $('ansRow')?.remove();
+      if ($('ansHelp')) $('ansHelp').textContent = '';
       drawPeek(box, a);
     });
     on('next', () => {

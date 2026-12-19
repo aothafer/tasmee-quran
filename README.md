@@ -19,12 +19,15 @@ Then open http://localhost:8000 in Chrome or Edge. Voice input depends on browse
 - `check.js` — text comparison and tashkeel checking
 - `buttons.js` — button behavior
 - `claude-shim.js` — browser compatibility and optional AI explanation integration
+- `recorder.js` — records the reciter's own voice while the mic is on, one clip per ayah or page, so it can be replayed and compared with Husary
 - `husary.js` — Husary recitation player and word highlighting
 - `husary-timing.js` — word timings from [quran-align](https://github.com/cpfair/quran-align), CC BY 4.0
 - `quran-data.js` — Quran text data used by the app
 - `اقرأني.txt` — original usage notes
 
 ## Privacy
+
+Your recitation recordings stay in the browser's memory only: they are never uploaded and are lost when the page is closed or refreshed. You can turn recording off with the checkbox under the mic button.
 
 The app stores review notes and preferences in the browser's local storage. If you add a Gemini API key for AI explanations, it is stored in your browser and requests are sent from the browser to Google's API. Do not share your API key or commit it to this repository.
 
