@@ -671,6 +671,37 @@
   function openAyahOptions(ref, returnTo = 'mushaf', initialMode = 'actions') {
     const a=ayahBy(ref);if(!a)return;const [s,n]=a;let modal=$('ayahActionModal');if(!modal){document.body.insertAdjacentHTML('beforeend','<div id="ayahActionModal" class="ayah-action-backdrop" data-global-ayah-modal hidden></div>');modal=$('ayahActionModal');}
     const selected=new Set();let mode=initialMode;
+    /* ملاحظة جديدة بأكثر من آية: آيات أضافتها المستخدمة من البحث، وإبرازاتها، ونص البحث والملاحظة (تبقى كما هي عند التنقل بين الخطوات) */
+    const extra=[],extraMarks={},cmp={q:'',res:null,more:30,text:''};
+    const marksOf=r=>r===ref?selected:(extraMarks[r]||(extraMarks[r]=new Set()));
+    const sortRefsByOrder=refs=>[...refs].sort((x,y)=>{const p=ayahBy(x),q=ayahBy(y);return (p?.[0]||0)-(q?.[0]||0)||(p?.[1]||0)-(q?.[1]||0);});
+    const compareVerseHtml=r=>{const x=ayahBy(r);if(!x)return '';const base=r===ref;return `<li class="ayah-compare-verse${base?' is-base':''}"><p class="mushaf sm">${noteMarkedText(x,[...marksOf(r)],r,'ayah-option')}</p><p class="mute">سورة ${esc(name(x[0]))}، الآية ${ar(x[1])}${base?' · الآية الحالية':''}</p>${base?'':`<button type="button" class="danger" data-compare-remove="${r}">إزالة الآية</button>`}</li>`;};
+    const compareResultsHtml=()=>{
+      const res=cmp.res;if(!res)return '';
+      const hits=res.hits.slice(0,cmp.more);
+      return `<p class="mute">${res.hits.length?`عُثر على ${countWord(res.hits.length)}.`:'لم يُعثر على آية مطابقة.'}</p><ul class="book">${hits.map(x=>{const r=`${x[0]}:${x[1]}`,isBase=r===ref,added=isBase||extra.includes(r);return `<li><button type="button" class="resbtn note-result${added?' is-added':''}" data-compare-add="${r}" aria-pressed="${added}"${isBase?' disabled':''}><b>سورة ${esc(name(x[0]))}، الآية ${ar(x[1])}${isBase?' · الآية الحالية':added?' · أُضيفت ✓':''}</b><span class="mushaf sm">${added?esc(wordsOf(x).join(' ')):(res.ws?hl(x,res.ws):esc(wordsOf(x).join(' ')))}</span></button></li>`;}).join('')}${res.hits.length>hits.length?'<div class="row"><button type="button" class="alt" data-compare-more>اعرض مزيدًا من الآيات</button></div>':''}</ul>`;
+    };
+    const compareHtml=()=>`<div class="ayah-compare">
+        <section class="ayah-compare-card ayah-compare-verses-card"><h3>الآيات في ملاحظتك (<span id="ayahCompareCount">${countWord(1+extra.length)}</span>)</h3><ul class="ayah-compare-verses" id="ayahCompareVerses">${[ref,...extra].map(compareVerseHtml).join('')}</ul><p class="mute ayah-highlight-help">اضغط الكلمات التي تريد إبرازها في الملاحظة.</p></section>
+        <section class="ayah-compare-card ayah-compare-search"><h3>ابحث عن آية للمقارنة</h3><div class="notewrap"><label>كلمات من الآية<input id="ayahCompareQ" value="${esc(cmp.q)}" autocomplete="off" placeholder="اكتب كلمات من الآية"></label><button type="button" class="main" id="ayahCompareGo">ابحث</button></div><p class="mute" id="ayahCompareMsg" role="status"></p><div class="ayah-compare-results" id="ayahCompareResults">${compareResultsHtml()}</div></section>
+        <section class="ayah-compare-card ayah-compare-note"><label class="ayah-compare-label">اكتب ملاحظتك على <span id="ayahCompareLabel">${extra.length?'الآيات':'الآية'}</span><textarea id="ayahNewNoteText" maxlength="1200" placeholder="يمكنك تركها فارغة إن أردت">${esc(cmp.text)}</textarea></label><div class="ayah-action-buttons"><button type="button" class="main" id="ayahSaveNewNote">احفظ الملاحظة</button></div><div class="ayah-note-back-row"><button type="button" class="alt" id="ayahNoteBack">عودة</button></div></section>
+      </div>`;
+    /* تحديث قائمة الآيات والنتائج في مكانها بدون المساس بخانة البحث ولا نص الملاحظة */
+    const paintCompare=()=>{
+      const list=modal.querySelector('#ayahCompareVerses');if(!list)return;
+      list.innerHTML=[ref,...extra].map(compareVerseHtml).join('');
+      modal.querySelector('#ayahCompareCount').textContent=countWord(1+extra.length);
+      modal.querySelector('#ayahCompareLabel').textContent=extra.length?'الآيات':'الآية';
+      const box=modal.querySelector('#ayahCompareResults'),top=box.querySelector('.book')?.scrollTop||0;
+      box.innerHTML=compareResultsHtml();
+      const ul=box.querySelector('.book');if(ul)ul.scrollTop=top;
+    };
+    const runCompareSearch=()=>{
+      cmp.q=modal.querySelector('#ayahCompareQ').value.trim();cmp.more=30;cmp.res=searchQuran(cmp.q);
+      modal.querySelector('#ayahCompareMsg').textContent=cmp.res?'':'اكتب كلمة أو كلمتين من الآية للبحث.';
+      paintCompare();
+    };
+    const toggleWord=word=>{const wr=word.dataset.highlightRef||ref,set=marksOf(wr),i=+word.dataset.highlightIndex;set.has(i)?set.delete(i):set.add(i);word.classList.toggle('is-highlighted',set.has(i));word.setAttribute('aria-pressed',String(set.has(i)));};
     const matchedNotes=()=>{
       const tokens=new Set(wordsOf(a).map(w=>norm(w)).filter(Boolean));
       const ranked=[...notes].map(([k,v])=>{const words=new Set((v.refs||[]).flatMap(r=>{const x=ayahBy(r);return x?wordsOf(x).map(w=>norm(w)).filter(Boolean):[];}));const score=[...tokens].filter(w=>words.has(w)).length;return {k,v,score};}).sort((x,y)=>y.score-x.score||(y.v.upd||0)-(x.v.upd||0));
@@ -679,20 +710,30 @@
     const render=()=>{
       const list=mode==='existing'?matchedNotes():[];
       const content=mode==='actions'?`<p class="ayah-action-verse mushaf">${a[3]}</p><div id="ayahTafsir" class="ayah-tafsir-box"><p class="mute">جارٍ تحميل التفسير الميسّر…</p></div><div class="ayah-action-buttons"><button type="button" class="main" id="ayahListen">الاستماع إلى الآية بصوت الشيخ الحصري</button><button type="button" class="alt" id="ayahAddError">إضافة الآية إلى دفتر أخطائي</button><button type="button" class="main" id="ayahAddNote">إضافة الآية إلى دفتر ملاحظاتي</button></div>`:
-      `<p class="ayah-action-verse mushaf">${noteMarkedText(a,[...selected],ref,'ayah-option')}</p><p class="mute ayah-highlight-help">اضغط الكلمات التي تريد إبرازها في الملاحظة.</p>${mode==='notes'?`<div class="ayah-action-buttons"><button type="button" class="alt" id="ayahExistingNote">إضافة إلى ملاحظة موجودة</button><button type="button" class="main" id="ayahNewNote">إضافة كملاحظة جديدة</button></div>`:''}${mode==='existing'?`<div class="ayah-existing-notes"><h3>الملاحظات التي تتضمن كلمات متقاربة</h3>${list.length?`<ul class="book">${list.map(({k,v,score})=>`<li><button type="button" class="resbtn" data-existing-note="${k}"><b>${esc((v.text||'').trim()||'ملاحظة بلا عنوان')}</b><span class="mute">${countWord(v.refs.length)}${score?' · كلمات متقاربة':''}</span></button></li>`).join('')}</ul>`:'<p class="mute">لا توجد ملاحظات محفوظة بعد.</p>'}</div>`:''}${mode==='new'?`<div class="ayah-new-note"><label>اكتب ملاحظتك على الآية<textarea id="ayahNewNoteText" maxlength="1200" placeholder="يمكنك تركها فارغة إن أردت"></textarea></label><div class="ayah-action-buttons"><button type="button" class="main" id="ayahSaveNewNote">احفظ الملاحظة</button></div></div>`:''}<div class="ayah-note-back-row"><button type="button" class="alt" id="ayahNoteBack">عودة</button></div>`;
-      modal.innerHTML=`<section class="ayah-action-dialog" role="dialog" aria-modal="true" aria-labelledby="ayahActionTitle"><header class="ayah-action-head"><h2 id="ayahActionTitle">سورة ${esc(name(s))}، الآية ${ar(n)}</h2><button type="button" class="alt" id="ayahActionClose">إغلاق</button></header>${content}<p class="mute" id="ayahActionStatus" role="status"></p></section>`;
+      mode==='new'?compareHtml():`<p class="ayah-action-verse mushaf">${noteMarkedText(a,[...selected],ref,'ayah-option')}</p><p class="mute ayah-highlight-help">اضغط الكلمات التي تريد إبرازها في الملاحظة.</p>${mode==='notes'?`<div class="ayah-action-buttons"><button type="button" class="alt" id="ayahExistingNote">إضافة إلى ملاحظة موجودة</button><button type="button" class="main" id="ayahNewNote">إضافة كملاحظة جديدة</button></div>`:''}${mode==='existing'?`<div class="ayah-existing-notes"><h3>الملاحظات التي تتضمن كلمات متقاربة</h3>${list.length?`<ul class="book">${list.map(({k,v,score})=>`<li><button type="button" class="resbtn" data-existing-note="${k}"><b>${esc((v.text||'').trim()||'ملاحظة بلا عنوان')}</b><span class="mute">${countWord(v.refs.length)}${score?' · كلمات متقاربة':''}</span></button></li>`).join('')}</ul>`:'<p class="mute">لا توجد ملاحظات محفوظة بعد.</p>'}</div>`:''}<div class="ayah-note-back-row"><button type="button" class="alt" id="ayahNoteBack">عودة</button></div>`;
+      modal.innerHTML=`<section class="ayah-action-dialog${mode==='new'?' ayah-compare-dialog':''}" role="dialog" aria-modal="true" aria-labelledby="ayahActionTitle"><header class="ayah-action-head"><h2 id="ayahActionTitle">سورة ${esc(name(s))}، الآية ${ar(n)}</h2><button type="button" class="alt" id="ayahActionClose">إغلاق</button></header>${content}<p class="mute" id="ayahActionStatus" role="status"></p></section>`;
       modal.hidden=false;
       if(mode==='actions')mountTafsir(ref,modal.querySelector('#ayahTafsir'),true);
       modal.onclick=async e=>{
         if(e.target===modal||e.target.closest('#ayahActionClose')){modal.hidden=true;return;}
-        const word=e.target.closest('[data-highlight-word]');if(word){e.preventDefault();e.stopPropagation();const i=+word.dataset.highlightIndex;selected.has(i)?selected.delete(i):selected.add(i);word.classList.toggle('is-highlighted',selected.has(i));word.setAttribute('aria-pressed',String(selected.has(i)));return;}
+        const word=e.target.closest('[data-highlight-word]');if(word){e.preventDefault();e.stopPropagation();toggleWord(word);return;}
+        if(e.target.closest('#ayahCompareGo')){runCompareSearch();return;}
+        const cAdd=e.target.closest('[data-compare-add]');if(cAdd){const r=cAdd.dataset.compareAdd;if(r===ref)return;if(extra.includes(r)){extra.splice(extra.indexOf(r),1);delete extraMarks[r];}else extra.push(r);paintCompare();return;}
+        const cRemove=e.target.closest('[data-compare-remove]');if(cRemove){const r=cRemove.dataset.compareRemove;extra.splice(extra.indexOf(r),1);delete extraMarks[r];paintCompare();return;}
+        if(e.target.closest('[data-compare-more]')){cmp.more+=30;paintCompare();return;}
         if(e.target.closest('#ayahListen')){modal.hidden=true;playHusaryAyat([a]);return;}
         if(e.target.closest('#ayahAddError')){modal.hidden=true;openAyahSelector(s,n,'errors');return;}
         if(e.target.closest('#ayahExistingNote')){mode='existing';render();return;}
         if(e.target.closest('#ayahNewNote')){mode='new';render();return;}
         if(e.target.closest('#ayahNoteBack')){if(initialMode==='notes'){modal.hidden=true;return;}mode=mode==='actions'?'actions':mode==='existing'||mode==='new'?'notes':'actions';render();return;}
-        if(e.target.closest('#ayahSaveNewNote')){const button=modal.querySelector('#ayahSaveNewNote'),text=modal.querySelector('#ayahNewNoteText').value.trim(),k='n'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),v={refs:[ref],marks:{[ref]:[...selected].sort((x,y)=>x-y)},text,at:Date.now(),upd:Date.now(),local:true};button.disabled=true;button.textContent='جارٍ الحفظ…';notes.set(k,v);saveNotes();await ready;await pushNote(k,v);modal.hidden=true;returnTo==='summary'?null:returnTo==='search'?searchView({msg:'أُضيفت الآية إلى دفتر ملاحظاتك.'}):mushafView({ref,open:false,msg:'أُضيفت الآية إلى دفتر ملاحظاتك.'});return;}
+        if(e.target.closest('#ayahSaveNewNote')){const button=modal.querySelector('#ayahSaveNewNote'),text=modal.querySelector('#ayahNewNoteText').value.trim(),k='n'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),refs=sortRefsByOrder([ref,...extra]),marks={};refs.forEach(r=>{marks[r]=[...marksOf(r)].sort((x,y)=>x-y);});const v={refs,marks,text,at:Date.now(),upd:Date.now(),local:true},doneMsg=refs.length>1?'أُضيفت الآيات إلى دفتر ملاحظاتك.':'أُضيفت الآية إلى دفتر ملاحظاتك.';button.disabled=true;button.textContent='جارٍ الحفظ…';notes.set(k,v);saveNotes();await ready;await pushNote(k,v);modal.hidden=true;returnTo==='summary'?null:returnTo==='search'?searchView({msg:doneMsg}):mushafView({ref,open:false,msg:doneMsg});return;}
         const pick=e.target.closest('[data-existing-note]');if(pick){pick.disabled=true;const v=notes.get(pick.dataset.existingNote);if(v){v.refs=v.refs.includes(ref)?v.refs:[...v.refs,ref];v.marks=v.marks||{};v.marks[ref]=[...selected].sort((x,y)=>x-y);v.upd=Date.now();v.local=true;notes.set(pick.dataset.existingNote,v);saveNotes();await ready;await pushNote(pick.dataset.existingNote,v);modal.hidden=true;returnTo==='summary'?null:returnTo==='search'?searchView({msg:`أُضيفت الآية إلى الملاحظة «${noteName(v)}».`}):mushafView({ref,open:false,msg:`أُضيفت الآية إلى الملاحظة «${noteName(v)}».`});}}
+      };
+      /* حفظ نص الملاحظة وكلمات البحث أثناء الكتابة، وزر Enter يبحث، وEnter أو المسافة تُبرز الكلمة */
+      modal.oninput=e=>{if(e.target.id==='ayahNewNoteText')cmp.text=e.target.value;else if(e.target.id==='ayahCompareQ')cmp.q=e.target.value;};
+      modal.onkeydown=e=>{
+        if(e.target.id==='ayahCompareQ'&&e.key==='Enter'){e.preventDefault();runCompareSearch();return;}
+        const word=e.target.closest?.('[data-highlight-word]');if(word&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();toggleWord(word);}
       };
       const addNoteButton=modal.querySelector('#ayahAddNote');
       if(addNoteButton)addNoteButton.addEventListener('click',e=>{e.stopPropagation();mode='notes';render();});
