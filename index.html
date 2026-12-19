@@ -166,6 +166,7 @@ body.setup-screen .setup-panel button#go{width:max-content;min-width:0;padding:9
 <script charset="utf-8" src="quran-data.js"></script>
 <script charset="utf-8" src="check.js"></script>
 <script charset="utf-8" src="husary.js"></script>
+<script charset="utf-8" src="recorder.js"></script>
 <script charset="utf-8" src="app.js"></script>
 <script charset="utf-8" src="buttons.js"></script>
 <script>
@@ -202,6 +203,10 @@ body.recitation-screen .recite-panel{margin:0;padding:22px 24px;background:#fff;
 .recite-review-row{justify-content:center;margin-top:12px}.recite-review-row button{width:max-content;min-width:0;padding:8px 18px;border-radius:9px;font-size:15px}
 .recite-navigation{justify-content:center}.recite-navigation button{width:max-content;min-width:0;padding:7px 12px;font-size:14px}
 .recite-mic{width:max-content;max-width:100%;align-self:flex-start;padding:8px 15px;border-radius:10px;background:#d94752;color:#fff;border:1px solid #c93945;font-size:14px}
+.rec-box{display:grid;gap:6px;margin:10px 0 6px;padding:10px 12px;border:1px dashed var(--accent);border-radius:12px}.rec-box[hidden]{display:none}
+.rec-actions{display:flex;flex-wrap:wrap;gap:8px}.rec-actions button{width:max-content;min-width:0;padding:7px 14px;border-radius:10px;font-size:14px;font-weight:600}
+.rec-toggle{display:flex;align-items:center;gap:8px;margin:0;font-size:14px;color:var(--mute);cursor:pointer}.rec-toggle input{display:inline-block;width:18px;height:18px;margin:0;padding:0;accent-color:var(--accent)}
+.rec-note{margin:0;font-size:13px}.rec-note:empty{display:none}
 .recite-tools>button{width:100%;min-height:44px;padding:9px 12px;border:1px solid #16805a;border-radius:9px;background:#fff;color:#176b4d;font:500 15px/1.5 var(--ui)}
 .recite-tools>button.hint{border-color:#bd9a50;color:#785d1c;background:#fffdf6}
 .recite-tools>button.danger{border-color:#c74b4b;color:#a63333;background:#fff}
