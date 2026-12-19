@@ -138,6 +138,13 @@
     book.delete(k); saveLocal(); return true;
   }
 
+  /* رسالة تأكيد قصيرة فوق الصفحة الحالية، من غير ما نغيّر الشاشة اللي المستخدمة فيها */
+  const toast = msg => {
+    document.querySelector('.tasmee-toast')?.remove();
+    const t = document.createElement('div'); t.className = 'tasmee-toast'; t.setAttribute('role', 'status'); t.textContent = msg;
+    document.body.append(t); setTimeout(() => t.remove(), 3200);
+  };
+
   function openAyahSelector(s, n, target = 'both') {
     const ayah = Q.ayat.find(a => a[0] === s && a[1] === n);
     const text = ayah[3].replace(/[\s\u00a0]*[٠-٩]+$/u, '').trim();
@@ -180,14 +187,14 @@
       const gs=groups(); if (!gs.length) { status.textContent='حدّد كلمة أو أكثر، أو اختر الآية كاملة.'; return; }
       e.currentTarget.disabled=true; let count=0;
       for (let i=0;i<gs.length;i++) { const g=gs[i],note=overlay.querySelector(`[data-group-note="${i}"]`)?.value.trim()||'',entry=g.whole?{s,n,type:'ayah',note}:{s,n,type:'selected',want:g.text,got:'',notes:['موضع محدد من الآية'],note};const key=keyOf(entry),old=book.get(key);if(old){if(note){old.note=note;old.at=Date.now();saveLocal();await ready;await push(key,old);}continue;}if(await addEntry(entry))count++; }
-      status.textContent=count ? `أُضيف ${ar(count)} موضع إلى دفتر أخطائي.` : 'المواضع محددة سابقًا في دفتر أخطائي.'; e.currentTarget.disabled=false;
+      close(); toast(count ? `أُضيف ${ar(count)} موضع إلى دفتر أخطائي.` : 'المواضع محددة سابقًا في دفتر أخطائي.');
     };
     overlay.querySelector('#selectionToNotes').onclick = async e => {
       const gs=groups(); if (!gs.length) { status.textContent='حدّد كلمة أو أكثر، أو اختر الآية كاملة.'; return; }
       e.currentTarget.disabled=true;
       let saved=0;
       for (let i=0;i<gs.length;i++) { const note=overlay.querySelector(`[data-group-note="${i}"]`)?.value.trim() || ''; if (await saveNoteEntry(`${s}:${n}`, `${gs[i].text}${note ? `\n${note}` : ''}`)) saved++; }
-      status.textContent=saved ? 'تمت إضافة المواضع المحددة إلى دفتر ملاحظاتي.' : 'هذه المواضع موجودة من قبل في دفتر ملاحظاتك.'; e.currentTarget.disabled=false;
+      close(); toast(saved ? 'تمت إضافة المواضع المحددة إلى دفتر ملاحظاتي.' : 'هذه المواضع موجودة من قبل في دفتر ملاحظاتك.');
     };
   }
 
@@ -215,8 +222,8 @@
     overlay.querySelectorAll('[data-bulk-word]').forEach(b=>b.onclick=()=>{const ref=b.dataset.bulkWord,all=verseWords.get(ref)||[];if(whole.has(ref))return;const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));b.classList.toggle('is-selected',on);});
     overlay.querySelectorAll('[data-bulk-whole]').forEach(box=>box.onchange=()=>{const ref=box.dataset.bulkWhole;box.checked?whole.add(ref):whole.delete(ref);overlay.querySelectorAll(`[data-bulk-word="${ref}"]`).forEach(b=>{b.setAttribute('aria-pressed',String(box.checked));b.classList.toggle('is-selected',box.checked);b.disabled=box.checked;});});
     const groupsFor=(a)=>{const ref=refOf(a),ids=whole.has(ref)?(verseWords.get(ref)||[]):selectedIndices(ref),words=a[3].split(/\s+/),groups=[];ids.forEach(i=>{const last=groups[groups.length-1];if(last&&i===last.indexes[last.indexes.length-1]+1){last.indexes.push(i);last.text+=' '+words[i];}else groups.push({indexes:[i],text:words[i]});});return groups;};
-    overlay.querySelector('#bulkToErrors').onclick=async e=>{const button=e.currentTarget;button.disabled=true;let added=0;const saveEntry=async entry=>{const key=keyOf(entry),old=book.get(key);if(old){if(entry.note&&!old.note){old.note=entry.note;old.at=Date.now();saveLocal();await ready;await push(key,old);}return false;}return addEntry(entry);};for(const a of ayats){const ref=refOf(a),note=overlay.querySelector(`[data-bulk-note="${ref}"]`).value.trim(),groups=groupsFor(a);if(!groups.length){if(await saveEntry({s:a[0],n:a[1],type:'ayah',note}))added++;}else for(const g of groups){if(await saveEntry({s:a[0],n:a[1],type:'selected',want:g.text,got:'',notes:['موضع محدد من الآية'],note}))added++;}}status.textContent=added?`أُضيف ${ar(added)} موضع إلى دفتر أخطائي.`:'المواضع موجودة من قبل في دفتر أخطائك.';button.disabled=false;};
-    overlay.querySelector('#bulkToNotes').onclick=async e=>{const button=e.currentTarget;button.disabled=true;let added=0;for(const a of ayats){const ref=refOf(a),key='n'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),v={refs:[ref],marks:{[ref]:selectedIndices(ref)},text:overlay.querySelector(`[data-bulk-note="${ref}"]`).value.trim(),at:Date.now(),upd:Date.now(),local:true};notes.set(key,v);saveNotes();await ready;if(await pushNote(key,v))added++;else added++;}status.textContent=`أُضيفت ${ar(added)} آية إلى دفتر ملاحظاتك.`;button.disabled=false;};
+    overlay.querySelector('#bulkToErrors').onclick=async e=>{const button=e.currentTarget;button.disabled=true;let added=0;const saveEntry=async entry=>{const key=keyOf(entry),old=book.get(key);if(old){if(entry.note&&!old.note){old.note=entry.note;old.at=Date.now();saveLocal();await ready;await push(key,old);}return false;}return addEntry(entry);};for(const a of ayats){const ref=refOf(a),note=overlay.querySelector(`[data-bulk-note="${ref}"]`).value.trim(),groups=groupsFor(a);if(!groups.length){if(await saveEntry({s:a[0],n:a[1],type:'ayah',note}))added++;}else for(const g of groups){if(await saveEntry({s:a[0],n:a[1],type:'selected',want:g.text,got:'',notes:['موضع محدد من الآية'],note}))added++;}}close();toast(added?`أُضيف ${ar(added)} موضع إلى دفتر أخطائي.`:'المواضع موجودة من قبل في دفتر أخطائك.');};
+    overlay.querySelector('#bulkToNotes').onclick=async e=>{const button=e.currentTarget;button.disabled=true;let added=0;for(const a of ayats){const ref=refOf(a),key='n'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),v={refs:[ref],marks:{[ref]:selectedIndices(ref)},text:overlay.querySelector(`[data-bulk-note="${ref}"]`).value.trim(),at:Date.now(),upd:Date.now(),local:true};notes.set(key,v);saveNotes();await ready;if(await pushNote(key,v))added++;else added++;}close();toast(`أُضيفت ${ar(added)} آية إلى دفتر ملاحظاتك.`);};
   }
 
   /* يلوّن مواضع الخطأ من دون إحاطة الكلمات بأقواس */
@@ -665,7 +672,7 @@
     const micReady=pausePageDictation();
     let closing=false;
     const close=async()=>{if(closing)return;closing=true;await micReady;await waitUntilIdle();if(dictOff){dictOff();dictOff=null;}const modalMic=modal.querySelector('#pageAnswerMic');if(modalMic){delete modalMic.dataset.on;modalMic.textContent='اتلُ بصوتك';}document.querySelector('#pageAnswerTafsirModal')?.remove();window.TasmeeRecorder?.stopPlayback();modal.hidden=true;if(session?.whole&&session.pages)window.TasmeeRecorder?.setContext(session.rid,pageUnitOf(session));if(pageInput?.isConnected&&pageMic?.isConnected){delete pageMic.dataset.on;pageMic.textContent='اتلُ بصوتك';await mountDictation(pageInput,withT);}};
-    modal.onclick=async e=>{if(e.target===modal||e.target.closest('#pageAnswerClose')){await close();return;}if(e.target.closest('#pageAnswerCheck')){window.TasmeeRecorder?.cut();const result=Tasmee.check(s,n,a[4],a[5],input.value,a[3],a[6],{noTashkeel:!withT}),status=$('pageAnswerStatus');onReview?.(result.items,result);status.textContent=result.ok?'أحسنت، بارك الله عليك.':'ما زالت في الآية مواضع تحتاج إلى تصحيح؛ راجعها ثم أعد التصحيح.';status.classList.toggle('page-answer-success',result.ok);status.classList.toggle('page-answer-retry',!result.ok);return;}if(e.target.closest('#pageAnswerReveal')){const box=modal.querySelector('#pageAnswerRevealContent');box.hidden=!box.hidden;if(!box.hidden)playHusaryAyat([a],null,'', $('pageAnswerStatus'));return;}if(e.target.closest('#pageAnswerMushaf')){openMushafErrorExcerpt(ref);return;}if(e.target.closest('#pageAnswerTafsir')){const overlay=document.createElement('div');overlay.id='pageAnswerTafsirModal';overlay.className='ayah-action-backdrop page-answer-tafsir-backdrop';overlay.innerHTML=`<section class="ayah-action-dialog page-answer-tafsir-dialog" role="dialog" aria-modal="true" aria-labelledby="pageTafsirTitle"><header class="ayah-action-head"><h2 id="pageTafsirTitle">تفسير الآية</h2><button type="button" class="alt" id="pageTafsirClose">إغلاق</button></header><div class="ayah-tafsir-box" id="pageAnswerTafsirBox"><p class="mute">جارٍ تحميل التفسير الميسّر…</p></div></section>`;document.body.append(overlay);overlay.onclick=ev=>{if(ev.target===overlay||ev.target.closest('#pageTafsirClose'))overlay.remove();};mountTafsir(ref,overlay.querySelector('#pageAnswerTafsirBox'),true);return;}if(e.target.closest('#pageAnswerError')){await close();openAyahSelector(s,n,'errors');return;}if(e.target.closest('#pageAnswerNote')){await close();openAyahOptions(ref,'mushaf','notes');}};
+    modal.onclick=async e=>{if(e.target===modal||e.target.closest('#pageAnswerClose')){await close();return;}if(e.target.closest('#pageAnswerCheck')){window.TasmeeRecorder?.cut();const result=Tasmee.check(s,n,a[4],a[5],input.value,a[3],a[6],{noTashkeel:!withT}),status=$('pageAnswerStatus');onReview?.(result.items,result);status.textContent=result.ok?'أحسنت، بارك الله عليك.':'ما زالت في الآية مواضع تحتاج إلى تصحيح؛ راجعها ثم أعد التصحيح.';status.classList.toggle('page-answer-success',result.ok);status.classList.toggle('page-answer-retry',!result.ok);return;}if(e.target.closest('#pageAnswerReveal')){const box=modal.querySelector('#pageAnswerRevealContent');box.hidden=!box.hidden;if(!box.hidden)playHusaryAyat([a],null,'', $('pageAnswerStatus'));return;}if(e.target.closest('#pageAnswerMushaf')){openMushafErrorExcerpt(ref);return;}if(e.target.closest('#pageAnswerTafsir')){const overlay=document.createElement('div');overlay.id='pageAnswerTafsirModal';overlay.className='ayah-action-backdrop page-answer-tafsir-backdrop';overlay.innerHTML=`<section class="ayah-action-dialog page-answer-tafsir-dialog" role="dialog" aria-modal="true" aria-labelledby="pageTafsirTitle"><header class="ayah-action-head"><h2 id="pageTafsirTitle">تفسير الآية</h2><button type="button" class="alt" id="pageTafsirClose">إغلاق</button></header><div class="ayah-tafsir-box" id="pageAnswerTafsirBox"><p class="mute">جارٍ تحميل التفسير الميسّر…</p></div></section>`;document.body.append(overlay);overlay.onclick=ev=>{if(ev.target===overlay||ev.target.closest('#pageTafsirClose'))overlay.remove();};mountTafsir(ref,overlay.querySelector('#pageAnswerTafsirBox'),true);return;}if(e.target.closest('#pageAnswerError')){await close();openAyahSelector(s,n,'errors');return;}if(e.target.closest('#pageAnswerNote')){await close();openAyahOptions(ref,'stay','notes');}};
   }
 
   function openAyahOptions(ref, returnTo = 'mushaf', initialMode = 'actions') {
@@ -726,8 +733,8 @@
         if(e.target.closest('#ayahExistingNote')){mode='existing';render();return;}
         if(e.target.closest('#ayahNewNote')){mode='new';render();return;}
         if(e.target.closest('#ayahNoteBack')){if(initialMode==='notes'){modal.hidden=true;return;}mode=mode==='actions'?'actions':mode==='existing'||mode==='new'?'notes':'actions';render();return;}
-        if(e.target.closest('#ayahSaveNewNote')){const button=modal.querySelector('#ayahSaveNewNote'),text=modal.querySelector('#ayahNewNoteText').value.trim(),k='n'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),refs=sortRefsByOrder([ref,...extra]),marks={};refs.forEach(r=>{marks[r]=[...marksOf(r)].sort((x,y)=>x-y);});const v={refs,marks,text,at:Date.now(),upd:Date.now(),local:true},doneMsg=refs.length>1?'أُضيفت الآيات إلى دفتر ملاحظاتك.':'أُضيفت الآية إلى دفتر ملاحظاتك.';button.disabled=true;button.textContent='جارٍ الحفظ…';notes.set(k,v);saveNotes();await ready;await pushNote(k,v);modal.hidden=true;returnTo==='summary'?null:returnTo==='search'?searchView({msg:doneMsg}):mushafView({ref,open:false,msg:doneMsg});return;}
-        const pick=e.target.closest('[data-existing-note]');if(pick){pick.disabled=true;const v=notes.get(pick.dataset.existingNote);if(v){v.refs=v.refs.includes(ref)?v.refs:[...v.refs,ref];v.marks=v.marks||{};v.marks[ref]=[...selected].sort((x,y)=>x-y);v.upd=Date.now();v.local=true;notes.set(pick.dataset.existingNote,v);saveNotes();await ready;await pushNote(pick.dataset.existingNote,v);modal.hidden=true;returnTo==='summary'?null:returnTo==='search'?searchView({msg:`أُضيفت الآية إلى الملاحظة «${noteName(v)}».`}):mushafView({ref,open:false,msg:`أُضيفت الآية إلى الملاحظة «${noteName(v)}».`});}}
+        if(e.target.closest('#ayahSaveNewNote')){const button=modal.querySelector('#ayahSaveNewNote'),text=modal.querySelector('#ayahNewNoteText').value.trim(),k='n'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),refs=sortRefsByOrder([ref,...extra]),marks={};refs.forEach(r=>{marks[r]=[...marksOf(r)].sort((x,y)=>x-y);});const v={refs,marks,text,at:Date.now(),upd:Date.now(),local:true},doneMsg=refs.length>1?'أُضيفت الآيات إلى دفتر ملاحظاتك.':'أُضيفت الآية إلى دفتر ملاحظاتك.';button.disabled=true;button.textContent='جارٍ الحفظ…';notes.set(k,v);saveNotes();await ready;await pushNote(k,v);modal.hidden=true;returnTo==='summary'||returnTo==='stay'?toast(doneMsg):returnTo==='search'?searchView({msg:doneMsg}):mushafView({ref,open:false,msg:doneMsg});return;}
+        const pick=e.target.closest('[data-existing-note]');if(pick){pick.disabled=true;const v=notes.get(pick.dataset.existingNote);if(v){v.refs=v.refs.includes(ref)?v.refs:[...v.refs,ref];v.marks=v.marks||{};v.marks[ref]=[...selected].sort((x,y)=>x-y);v.upd=Date.now();v.local=true;notes.set(pick.dataset.existingNote,v);saveNotes();await ready;await pushNote(pick.dataset.existingNote,v);modal.hidden=true;returnTo==='summary'||returnTo==='stay'?toast(`أُضيفت الآية إلى الملاحظة «${noteName(v)}».`):returnTo==='search'?searchView({msg:`أُضيفت الآية إلى الملاحظة «${noteName(v)}».`}):mushafView({ref,open:false,msg:`أُضيفت الآية إلى الملاحظة «${noteName(v)}».`});}}
       };
       /* حفظ نص الملاحظة وكلمات البحث أثناء الكتابة، وزر Enter يبحث، وEnter أو المسافة تُبرز الكلمة */
       modal.oninput=e=>{if(e.target.id==='ayahNewNoteText')cmp.text=e.target.value;else if(e.target.id==='ayahCompareQ')cmp.q=e.target.value;};
@@ -1376,7 +1383,7 @@
           li.innerHTML = `<div class="page-verse-content"><p class="page-verse-location">الآية ${ar(n)} من سورة ${esc(name(s))} · ترتيبها ${ar(k+1)} في الصفحة ${ar(page)}</p><p class="mushaf page-verse-text">${g.seg}</p></div><button type="button" class="page-verse-toggle" aria-label="خيارات الآية ${ar(n)}" aria-expanded="false">←</button><div class="page-verse-options" hidden><button type="button" class="alt" data-add-error>إضافة إلى دفتر أخطائي</button><button type="button" class="alt" data-add-note>إضافة إلى دفتر ملاحظاتي</button></div>`;
           li.querySelector('.page-verse-toggle').onclick=e=>{const box=li.querySelector('.page-verse-options'),open=box.hidden;box.hidden=!open;e.currentTarget.setAttribute('aria-expanded',String(open));};
           li.querySelector('[data-add-error]').onclick=()=>openAyahSelector(s,n,'errors');
-          li.querySelector('[data-add-note]').onclick=()=>openAyahOptions(`${s}:${n}`,'mushaf','notes');
+          li.querySelector('[data-add-note]').onclick=()=>openAyahOptions(`${s}:${n}`,'stay','notes');
           return;
         }
         li.className='bad page-verse-result page-error-item';
@@ -1626,15 +1633,13 @@
             const added = await addEntry({ s, n, type: i.type, want: i.want || '', got: i.got || '', notes: i.notes || [] });
             if (added) count++;
           }
-          status.textContent = count ? `تمت إضافة ${ar(count)} ${count === 1 ? 'موضع إلى' : 'مواضع إلى'} دفتر أخطائي.` : 'المواضع المحددة مضافة سابقًا.';
-          overlay.querySelectorAll('input[data-mistake]:checked').forEach(c => { c.checked = false; c.disabled = true; c.closest('.mistake-item').querySelector('em')?.remove(); const em = document.createElement('em'); em.textContent = 'مضافة سابقًا'; c.closest('.mistake-item').querySelector('span').append(em); });
-          e.currentTarget.disabled = false;
+          close(); toast(count ? `تمت إضافة ${ar(count)} ${count === 1 ? 'موضع إلى' : 'مواضع إلى'} دفتر أخطائي.` : 'المواضع المحددة مضافة سابقًا.');
         };
       };
       const paintFull = html => {
         $('out').innerHTML = html;
         if ($('saveVerseError')) $('saveVerseError').onclick = () => openAyahSelector(s, n, 'errors');
-        if ($('saveVerseNote')) $('saveVerseNote').onclick = () => openAyahOptions(`${s}:${n}`,'mushaf','notes');
+        if ($('saveVerseNote')) $('saveVerseNote').onclick = () => openAyahOptions(`${s}:${n}`,'stay','notes');
         if ($('mistakeCheck')) $('mistakeCheck').onclick = openMistakeDialog;
         if ($('ev')) {
           const words = uthmani.split(/\s+/).filter(w => /[ء-يٱ]/.test(w)), chosen = new Set();
