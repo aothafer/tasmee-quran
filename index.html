@@ -548,6 +548,35 @@ body.notebook-screen .sura-cards+.book-bottom-action{position:static;display:fle
 :root[data-theme="dark"] .square-dialog .mistake-verse{background:#101713}
 :root[data-theme="dark"] .square-dialog .mistake-tools button{color:#65d4a6;background:transparent}
 :root[data-theme="dark"] .square-dialog .mistake-tools button[data-act="del"]{color:#ffa8a8}
+
+/* نافذة «ملاحظة جديدة»: البحث ونتائجه على اليمين، والآية الحالية والآيات المضافة والملاحظة على اليسار */
+.ayah-action-dialog.ayah-compare-dialog{width:min(1080px,100%)}
+.ayah-compare{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr;grid-template-areas:"verses search" "note search";gap:16px 22px;align-items:start;direction:ltr;margin-top:14px}
+.ayah-compare-card{min-width:0;direction:rtl;padding:14px;border:1px solid #cfe1d7;border-radius:14px;background:#fbfdfb}
+.ayah-compare-verses-card{grid-area:verses}
+.ayah-compare-search{grid-area:search}
+.ayah-compare-note{grid-area:note}
+.ayah-compare-card h3{margin:0 0 12px;color:#176b4d;text-align:center;font-size:17px}
+.ayah-compare-verses{list-style:none;margin:0;padding:0;display:grid;gap:10px;max-height:58vh;overflow-y:auto;overscroll-behavior:contain}
+.ayah-compare-verse{padding:10px 12px;border:1px solid #d4e5da;border-radius:12px;background:#fff;text-align:center}
+.ayah-compare-verse.is-base{border-color:#16805a;box-shadow:inset 0 0 0 1px #16805a}
+.ayah-compare-verse .mushaf{font-size:26px;line-height:2.1;margin:4px 0}
+.ayah-compare-verse .mute{margin:2px 0 6px}
+.ayah-compare-verse button{width:auto;min-height:0;padding:6px 14px;font-size:15px}
+.ayah-compare-verses-card .ayah-highlight-help{margin:10px 0 0}
+.ayah-compare-results .book{margin:8px 0 0;max-height:46vh;overflow-y:auto;overscroll-behavior:contain}
+.ayah-compare-results .book li{border-top:0;padding-block:5px}
+.ayah-compare-results .resbtn .mushaf{font-size:22px;line-height:2}
+.ayah-compare-results .resbtn b{font-size:17px}
+.ayah-compare-label{display:block;font-weight:700}
+.ayah-compare-label textarea{display:block;margin-top:8px;box-sizing:border-box;min-height:120px;font-size:19px;line-height:1.8;border-color:#16805a;background:#fff;color:#17211d}
+.ayah-compare-note .ayah-action-buttons{margin-top:12px}
+@media(max-width:800px){.ayah-compare{grid-template-columns:1fr;grid-template-rows:none;grid-template-areas:"verses" "search" "note";gap:14px}.ayah-compare-verses{max-height:none}.ayah-compare-results .book{max-height:34vh}}
+:root[data-theme="dark"] .ayah-compare-card{background:#101713;color:#e9f1eb;border-color:#34473c}
+:root[data-theme="dark"] .ayah-compare-card h3{color:#65d4a6}
+:root[data-theme="dark"] .ayah-compare-verse{background:#151d19;border-color:#34473c;color:#e9f1eb}
+:root[data-theme="dark"] .ayah-compare-verse.is-base{border-color:#56c99a;box-shadow:inset 0 0 0 1px #56c99a}
+:root[data-theme="dark"] .ayah-compare-label textarea{background:#151d19;color:#e9f1eb;border-color:#45604f}
 </style>
 
 </body></html>
