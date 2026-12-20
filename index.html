@@ -598,6 +598,9 @@ body.notebook-screen .sura-cards+.book-bottom-action{position:static;display:fle
 :root[data-theme="dark"] .setup-back-arrow:hover,:root[data-theme="dark"] .quran-back-arrow:hover,:root[data-theme="dark"] .book-back:not(.note-edit-cancel):hover{background:#1e382c!important;color:#e9f1eb!important}
 .book-back.note-edit-cancel{position:fixed;top:16px;left:72px;height:44px;box-sizing:border-box}
 @media(max-width:620px){.setup-back-arrow,.quran-back-arrow,.book-back:not(.note-edit-cancel){top:8px!important;left:62px!important}.book-back.note-edit-cancel{top:8px;left:62px}}
+/* مسافة فوق المحتوى عشان زرّي الشكل والعودة (الثابتين في الأعلى) ما يلزقوش في أي شيء تحتهم */
+body.quran-screen main,body.notebook-screen main,body.setup-screen main{padding-top:72px!important}
+@media(max-width:620px){body.quran-screen main,body.notebook-screen main,body.setup-screen main{padding-top:68px!important}}
 </style>
 
 </body></html>
