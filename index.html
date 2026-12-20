@@ -601,6 +601,9 @@ body.notebook-screen .sura-cards+.book-bottom-action{position:static;display:fle
 /* مسافة فوق المحتوى عشان زرّي الشكل والعودة (الثابتين في الأعلى) ما يلزقوش في أي شيء تحتهم */
 body.quran-screen main,body.notebook-screen main,body.setup-screen main{padding-top:72px!important}
 @media(max-width:620px){body.quran-screen main,body.notebook-screen main,body.setup-screen main{padding-top:68px!important}}
+/* قاعدة الأدوار (data-role) كانت بتطوّل الزر إلى 46 بكسل وتزحزح السهم لفوق: نثبّت المقاس 44×44 */
+.setup-back-arrow,.quran-back-arrow,.book-back:not(.note-edit-cancel){min-height:44px!important;max-height:44px;aspect-ratio:1;gap:0!important;border-width:1px!important;font-weight:400!important;filter:none!important}
+.setup-back-arrow::before,.quran-back-arrow::before,.book-back:not(.note-edit-cancel)::before,.setup-back-arrow::after,.quran-back-arrow::after,.book-back:not(.note-edit-cancel)::after{font-size:0!important;flex:none}
 </style>
 
 </body></html>
