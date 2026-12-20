@@ -255,7 +255,7 @@
       const bar = m.bar = document.createElement('div');
       bar.id = 'mineBar'; bar.dir = 'rtl';
       bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'مشغّل تلاوتك');
-      bar.innerHTML = `<div class="hz-head"><span class="hz-title">تلاوتك أنتِ</span><button type="button" class="hz-close" aria-label="إغلاق المشغّل">×</button></div>
+      bar.innerHTML = `<div class="hz-head"><span class="hz-title">تلاوتك</span><button type="button" class="hz-close" aria-label="إغلاق المشغّل">×</button></div>
         <div class="hz-seek-row"><span class="hz-now">٠:٠٠</span><input type="range" class="hz-seek" min="0" step="0.1" value="0" aria-label="موضع تلاوتك"><span class="hz-total"></span></div>
         <div class="hz-controls"><button type="button" class="mz-last" hidden>آخر محاولة فقط</button><button type="button" class="hz-play">إيقاف مؤقت</button></div>
         <p class="hz-status" role="status"></p>`;
@@ -281,7 +281,7 @@
       q('.hz-close').onclick = () => { closeMine(true); emit(); };
       a.onended = () => { if (mine !== m) return; m.ended = true; paint(); emit(); if (cb.onEnd) cb.onEnd(); };
       a.onerror = () => { if (mine !== m) return; m.ended = true; q('.hz-status').textContent = 'تعذّر تشغيل التسجيل.'; if (cb.onError) cb.onError(); emit(); };
-      a.play().catch(() => { if (mine === m && !m.ended) q('.hz-status').textContent = 'تعذّر تشغيل التسجيل. اضغطي «تشغيل».'; });
+      a.play().catch(() => { if (mine === m && !m.ended) q('.hz-status').textContent = 'تعذّر تشغيل التسجيل. اضغط «تشغيل».'; });
       loop();
     });
     return true;
