@@ -581,6 +581,13 @@ body.notebook-screen .sura-cards+.book-bottom-action{position:static;display:fle
 /* أسماء السور وأرقام الآيات: خط أثخن ولون أغمق من غير تكبير */
 .note-modal-verses li>.mute,.ayah-compare-verse>.mute,.ayah-action-head h2,.resbtn>.mute,.mistake-detail>span,.page-verse-location,.bulk-ayah-card>.mute,.ayah-existing-notes .mute{font-weight:700}
 :root:not([data-theme="dark"]) .note-modal-verses li>.mute,:root:not([data-theme="dark"]) .ayah-compare-verse>.mute,:root:not([data-theme="dark"]) .ayah-action-head h2,:root:not([data-theme="dark"]) .resbtn>.mute,:root:not([data-theme="dark"]) .mistake-detail>span,:root:not([data-theme="dark"]) .page-verse-location,:root:not([data-theme="dark"]) .bulk-ayah-card>.mute,:root:not([data-theme="dark"]) .ayah-existing-notes .mute{color:#2d3d35}
+/* أزرار الإغلاق (×): فوق أي رأس يغطيها، والعلامة مرسومة بخطين سميكين في منتصف الدائرة تمامًا */
+.note-modal-close{z-index:10}
+.mistake-close,.report-close{position:relative}
+.note-modal-close,.mistake-close,.report-close{display:inline-grid;place-items:center;padding:0!important;font-size:0!important;line-height:0;cursor:pointer;flex:none}
+.note-modal-close::before,.note-modal-close::after,.mistake-close::before,.mistake-close::after,.report-close::before,.report-close::after{content:"";position:absolute;left:50%;top:50%;width:18px;height:3px;margin:-1.5px 0 0 -9px;border-radius:2px;background:currentColor}
+.note-modal-close::before,.mistake-close::before,.report-close::before{transform:rotate(45deg)}
+.note-modal-close::after,.mistake-close::after,.report-close::after{transform:rotate(-45deg)}
 </style>
 
 </body></html>
