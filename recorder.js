@@ -15,7 +15,6 @@
   let stream = null, streamPromise = null, releaseTimer = 0;
   let cur = null, wanted = false;
   let audioCtx = null, analyser = null, srcNode = null, vadTimer = 0;
-  let audio = null, stopCb = null;
 
   const enabled = () => { try { return localStorage.getItem(PREF) !== '0'; } catch (_) { return true; } };
   const emit = () => listeners.forEach(f => { try { f(); } catch (_) {} });
@@ -73,12 +72,13 @@
     acquire().then(() => { clearTimeout(releaseTimer); releaseTimer = setTimeout(() => { if (!cur && !wanted) release(); }, 15000); });
   }
 
+  const free = c => { URL.revokeObjectURL(c.url); if (c.prep) c.prep.then(x => { if (x) URL.revokeObjectURL(x.url); }); };
   function saveClip(clip) {
     if (!clip.chunks.length || !(clip.dur >= MIN_LEN)) return;
     const blob = new Blob(clip.chunks, { type: clip.mr.mimeType || clip.chunks[0].type || 'audio/webm' });
     const list = clips.get(clip.key) || [];
     list.push({ blob, url: URL.createObjectURL(blob), dur: clip.dur, voiced: clip.voiced, vad: clip.vad });
-    while (list.length > KEEP) URL.revokeObjectURL(list.shift().url);
+    while (list.length > KEEP) free(list.shift());
     clips.set(clip.key, list);
     emit();
   }
@@ -124,7 +124,7 @@
   /* تغيّرت الآية أو الصفحة: نقطع المقطع ونبدأ آخر للوحدة الجديدة دون إيقاف الميكروفون */
   function setContext(sessionId, key) {
     if (sessionId !== sid) {
-      clips.forEach(list => list.forEach(c => URL.revokeObjectURL(c.url)));
+      clips.forEach(list => list.forEach(free));
       clips.clear(); sid = sessionId;
     }
     if (key === unit) return;
@@ -146,25 +146,144 @@
     return null;
   }
 
-  /* إيقاف التشغيل من خارجه (زر الإيقاف أو بدء تلاوة الحصري أو تغيير الشاشة) */
-  function stopPlayback() {
-    const a = audio, onStop = stopCb; audio = null; stopCb = null;
-    if (a) { a.onended = a.onerror = null; try { a.pause(); } catch (_) {} }
-    if (a && onStop) onStop();
-    emit();
+  /* ====== تجهيز المقطع: حذف الصمت ======
+     نفكّ ترميز المقطع ونقيس الكلام، ثم نبني ملف WAV جديدًا من مقاطع الكلام فقط:
+     يُحذف الفراغ في أوله وآخره، وتُختصر الوقفات الطويلة داخله.
+     ولأن الملف الجديد معروف المدة فيمكن سحب الشريط والتقدّم والرجوع فيه بدقة.
+     وإن كانت بين الكلام وقفة طويلة (محاولة ثم تصحيح) نسجّل بداية كل محاولة لزر «آخر محاولة». */
+  const FRAME = 0.02;     /* طول إطار القياس بالثواني */
+  const JOIN = 0.7;       /* وقفة أقصر من هذا تبقى كما هي لأنها جزء من التلاوة */
+  const PAD = 0.2;        /* هامش يبقى قبل الكلام وبعده حتى لا يُقتطع الحرف الأول أو الأخير */
+  const NEW_TRY = 2.5;    /* وقفة بهذا الطول أو أكثر تُعدّ بداية محاولة جديدة */
+  const GAP = 0.3;        /* فاصل قصير يُترك بين مقطعين بعد حذف الصمت */
+
+  function wavOf(samples, rate) {
+    const n = samples.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const str = (o, t) => { for (let k = 0; k < t.length; k++) v.setUint8(o + k, t.charCodeAt(k)); };
+    str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    str(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let k = 0; k < n; k++) { const x = Math.max(-1, Math.min(1, samples[k])); v.setInt16(44 + k * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true); }
+    return new Blob([buf], { type: 'audio/wav' });
   }
 
+  async function decode(blob) {
+    const Ctx = window.AudioContext || window.webkitAudioContext, ctx = new Ctx();
+    try {
+      const bytes = await blob.arrayBuffer();
+      return await new Promise((ok, fail) => { const r = ctx.decodeAudioData(bytes, ok, fail); if (r && r.then) r.then(ok, fail); });
+    } finally { try { ctx.close(); } catch (_) {} }
+  }
+
+  /* يُرجع { url, dur, tries: [بداية كل محاولة بالثواني] } أو null إن تعذّر التجهيز */
+  function prepare_(clip) {
+    if (clip.prep) return clip.prep;
+    clip.prep = (async () => {
+      const buf = await decode(clip.blob), rate = buf.sampleRate, len = buf.length, ch = buf.numberOfChannels;
+      const mono = new Float32Array(len);
+      for (let c = 0; c < ch; c++) { const d = buf.getChannelData(c); for (let k = 0; k < len; k++) mono[k] += d[k] / ch; }
+      const size = Math.max(1, Math.round(rate * FRAME)), levels = [];
+      for (let k = 0; k < len; k += size) {
+        const end = Math.min(len, k + size); let sum = 0;
+        for (let m = k; m < end; m++) sum += mono[m] * mono[m];
+        levels.push(Math.sqrt(sum / (end - k)));
+      }
+      const sorted = [...levels].sort((x, y) => x - y), peak = sorted[sorted.length - 1] || 0;
+      const floor = sorted[Math.floor(sorted.length * 0.1)] || 0;
+      const thr = Math.max(floor * 3, peak * 0.06, 0.004);
+      /* مقاطع الكلام بالثواني */
+      let segs = [], start = -1;
+      levels.forEach((l, k) => {
+        if (l > thr) { if (start < 0) start = k; }
+        else if (start >= 0) { segs.push([start * FRAME, k * FRAME]); start = -1; }
+      });
+      if (start >= 0) segs.push([start * FRAME, levels.length * FRAME]);
+      /* نضمّ المقاطع القريبة ونحذف النقرات القصيرة جدًا */
+      const merged = [];
+      segs.forEach(g => { const last = merged[merged.length - 1]; if (last && g[0] - last[1] < JOIN) last[1] = g[1]; else merged.push([...g]); });
+      let voiced = merged.filter(g => g[1] - g[0] >= 0.25);
+      if (!voiced.length) voiced = [[0, len / rate]];
+      const total = len / rate;
+      voiced = voiced.map(g => [Math.max(0, g[0] - PAD), Math.min(total, g[1] + PAD)]);
+      /* ركّب الملف الجديد */
+      const out = [], tries = [], gapN = Math.round(rate * GAP);
+      let pos = 0;
+      voiced.forEach((g, idx) => {
+        const prev = voiced[idx - 1], realGap = prev ? g[0] - prev[1] : 0;
+        if (prev) { out.push(new Float32Array(gapN)); pos += gapN; }
+        if (!prev || realGap >= NEW_TRY) tries.push(pos / rate);
+        const a = Math.floor(g[0] * rate), b = Math.min(len, Math.ceil(g[1] * rate)), part = mono.subarray(a, b);
+        out.push(part); pos += part.length;
+      });
+      const all = new Float32Array(pos); let o = 0; out.forEach(x => { all.set(x, o); o += x.length; });
+      return { url: URL.createObjectURL(wavOf(all, rate)), dur: pos / rate, tries };
+    })().catch(() => null);
+    return clip.prep;
+  }
+
+  /* ====== شريط تشغيل تلاوتها ====== */
+  const AR = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+  const clock = t => { t = Math.max(0, Math.floor(t)); return AR(Math.floor(t / 60)) + ':' + AR(String(t % 60).padStart(2, '0')); };
+  let mine = null; /* { audio, bar, frame, token, cb, ended } */
+
+  function closeMine(full) {
+    const m = mine; if (!m) return;
+    mine = null; m.token.cancel = true;
+    cancelAnimationFrame(m.frame);
+    if (m.audio) { m.audio.onended = m.audio.onerror = null; try { m.audio.pause(); } catch (_) {} }
+    m.bar?.remove();
+    document.body.classList.remove('mine-open');
+    if (full !== false && m.cb.onStop && !m.ended) m.cb.onStop();
+  }
+
+  /* إيقاف التشغيل من خارجه (زر الإيقاف أو تغيير الشاشة): يقفل الشريط */
+  function stopPlayback() { const had = !!mine; closeMine(true); if (had) emit(); }
+  /* بدء تلاوة الحصري: نوقف صوتها مؤقتًا ويبقى شريطها ظاهرًا فوق شريط الحصري */
+  function pausePlayback() { if (mine && mine.audio) { try { mine.audio.pause(); } catch (_) {} mine.paint?.(); } }
+
   function play(key, cb = {}) {
-    stopPlayback();
+    closeMine(true);
     const c = best(key);
     if (!c) return false;
-    const a = new Audio(c.url);
-    audio = a; stopCb = cb.onStop || null;
-    const over = fn => () => { if (audio !== a) return; audio = null; stopCb = null; if (fn) fn(); emit(); };
-    a.onended = over(cb.onEnd);
-    a.onerror = over(cb.onError);
-    a.play().catch(over(cb.onError));
+    const token = { cancel: false }, m = mine = { audio: null, bar: null, frame: 0, token, cb, ended: false };
     emit();
+    prepare_(c).then(prep => {
+      if (token.cancel) return;
+      const a = new Audio(prep ? prep.url : c.url);
+      m.audio = a;
+      const bar = m.bar = document.createElement('div');
+      bar.id = 'mineBar'; bar.dir = 'rtl';
+      bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'مشغّل تلاوتك');
+      bar.innerHTML = `<div class="hz-head"><span class="hz-title">تلاوتك أنتِ</span><button type="button" class="hz-close" aria-label="إغلاق المشغّل">×</button></div>
+        <div class="hz-seek-row"><span class="hz-now">٠:٠٠</span><input type="range" class="hz-seek" min="0" step="0.1" value="0" aria-label="موضع تلاوتك"><span class="hz-total"></span></div>
+        <div class="hz-controls"><button type="button" class="mz-last" hidden>آخر محاولة فقط</button><button type="button" class="hz-play">إيقاف مؤقت</button></div>
+        <p class="hz-status" role="status"></p>`;
+      document.body.append(bar); document.body.classList.add('mine-open');
+      const q = s => bar.querySelector(s), seek = q('.hz-seek'), playBtn = q('.hz-play'), last = q('.mz-last');
+      let dragging = false;
+      const total = () => (prep && prep.dur) || (Number.isFinite(a.duration) ? a.duration : c.dur);
+      const paint = m.paint = () => {
+        const t = total(), now = dragging ? +seek.value : Math.min(a.currentTime, t);
+        seek.max = t; if (!dragging) seek.value = now;
+        seek.style.setProperty('--hz-done', (t ? now / t * 100 : 0) + '%');
+        q('.hz-now').textContent = clock(now); q('.hz-total').textContent = clock(t);
+        playBtn.textContent = a.paused ? (m.ended ? 'إعادة الاستماع' : 'تشغيل') : 'إيقاف مؤقت';
+      };
+      const loop = () => { if (mine !== m) return; paint(); m.frame = requestAnimationFrame(loop); };
+      if (prep && prep.tries.length > 1) { last.hidden = false; last.onclick = () => { a.currentTime = prep.tries[prep.tries.length - 1]; m.ended = false; a.play().catch(() => {}); }; }
+      playBtn.onclick = () => {
+        if (a.paused) { if (m.ended) { a.currentTime = 0; m.ended = false; } a.play().catch(() => {}); cb.onResume?.(); } else a.pause();
+        paint();
+      };
+      seek.oninput = () => { dragging = true; q('.hz-now').textContent = clock(+seek.value); };
+      seek.onchange = () => { a.currentTime = +seek.value; dragging = false; m.ended = false; paint(); };
+      q('.hz-close').onclick = () => { closeMine(true); emit(); };
+      a.onended = () => { if (mine !== m) return; m.ended = true; paint(); emit(); if (cb.onEnd) cb.onEnd(); };
+      a.onerror = () => { if (mine !== m) return; m.ended = true; q('.hz-status').textContent = 'تعذّر تشغيل التسجيل.'; if (cb.onError) cb.onError(); emit(); };
+      a.play().catch(() => { if (mine === m && !m.ended) q('.hz-status').textContent = 'تعذّر تشغيل التسجيل. اضغطي «تشغيل».'; });
+      loop();
+    });
     return true;
   }
 
@@ -178,10 +297,10 @@
     },
     /* حالة التفريغ الصوتي: يبدأ التسجيل مع الاستماع ويتوقف معه */
     dictState(state) { if (state === 'idle') end(); else if (state === 'starting') prepare(); else begin(); },
-    prepare, setContext, cut, leave, flush, play, stopPlayback,
+    prepare, setContext, cut, leave, flush, play, stopPlayback, pausePlayback,
     has: key => !!best(key),
     info: key => { const c = best(key); return c ? { dur: c.dur } : null; },
-    playing: () => !!audio,
+    playing: () => !!(mine && mine.audio && !mine.audio.paused),
     recording: () => !!cur,
     onChange(f) { listeners.add(f); return () => listeners.delete(f); }
   };

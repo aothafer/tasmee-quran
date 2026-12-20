@@ -639,7 +639,7 @@
   let mushafFollow = null;
   function stopHusaryPlayback() { window.HusaryPlayer?.stop(); }
   function playHusaryAyat(ayat, button, from, more = {}) {
-    window.TasmeeRecorder?.stopPlayback();
+    window.TasmeeRecorder?.pausePlayback();
     window.HusaryPlayer?.play(ayat, { button, from, label: button?.textContent, title: a => `سورة ${name(a[0])}، الآية ${ar(a[1])}`, follow: ref => mushafFollow?.(ref), ...more });
   }
 

@@ -48,7 +48,7 @@
   }));
   const timing = a => window.HUSARY_TIMING?.[refOf(a)];
 
-  let st = null, bar = null, frame = 0;
+  let st = null, bar = null, frame = 0, sizeWatch = null;
   const el = sel => bar.querySelector(sel);
 
   /* مدة الآية: الحقيقية بعد تحميلها، وإلا تقديرية من ملف التوقيت */
@@ -67,6 +67,7 @@
       <p class="hz-status" role="status"></p>`;
     document.body.append(bar);
     document.body.classList.add('husary-open');
+    if (window.ResizeObserver) { sizeWatch = new ResizeObserver(() => document.documentElement.style.setProperty('--hz-bar-h', bar ? bar.offsetHeight + 'px' : '0px')); sizeWatch.observe(bar); }
     el('.hz-close').onclick = stop;
     el('.hz-play').onclick = toggle;
     el('.hz-prev').onclick = () => go(st.index - 1);
@@ -77,7 +78,7 @@
       let t = +seek.value, i = 0;
       while (i < st.ayat.length - 1 && t >= dur(i)) { t -= dur(i); i++; }
       st.dragging = false;
-      go(i, t, st.playing);
+      go(i, t || 0, st.playing || st.done);
     };
   }
 
@@ -97,6 +98,9 @@
   function go(index, offset = 0, play = true) {
     if (!st || index < 0 || index >= st.ayat.length) return;
     st.index = index; st.offset = offset;
+    /* بعد انتهاء التلاوة: الانتقال لآية سابقة أو سحب الشريط يُخرج المشغّل من حالة «انتهت» فيتحرّك الشريط من جديد */
+    if (st.done) { st.done = false; if (st.opt.button) st.opt.button.textContent = 'إيقاف التلاوة'; }
+    el('.hz-status').textContent = '';
     const a = st.ayat[index];
     st.audio.src = url(a);
     measure(url(a));
@@ -202,6 +206,7 @@
     cancelAnimationFrame(frame);
     old.audio.pause(); old.audio.removeAttribute('src'); old.audio.load();
     clearMarks();
+    sizeWatch?.disconnect(); sizeWatch = null; document.documentElement.style.removeProperty('--hz-bar-h');
     bar?.remove(); bar = null;
     document.body.classList.remove('husary-open');
     if (old.opt.button?.isConnected) old.opt.button.textContent = old.opt.label;
