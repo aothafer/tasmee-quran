@@ -588,6 +588,16 @@ body.notebook-screen .sura-cards+.book-bottom-action{position:static;display:fle
 .note-modal-close::before,.note-modal-close::after,.mistake-close::before,.mistake-close::after,.report-close::before,.report-close::after{content:"";position:absolute;left:50%;top:50%;width:18px;height:3px;margin:-1.5px 0 0 -9px;border-radius:2px;background:currentColor}
 .note-modal-close::before,.mistake-close::before,.report-close::before{transform:rotate(45deg)}
 .note-modal-close::after,.mistake-close::after,.report-close::after{transform:rotate(-45deg)}
+/* أزرار السهم (رجوع): نفس المقاس والارتفاع والشكل مثل زر الوضع الداكن، والسهم مرسوم في منتصف الدائرة */
+.setup-back-arrow,.quran-back-arrow,.book-back:not(.note-edit-cancel){position:fixed!important;top:16px!important;left:72px!important;z-index:1100;box-sizing:border-box;width:44px!important;height:44px!important;min-width:44px;padding:0!important;display:grid!important;place-items:center;place-content:center;border:1px solid #16805a!important;border-radius:50%!important;background:#fff!important;color:#176b4d!important;box-shadow:0 3px 12px #173d2f18!important;font-size:0!important;line-height:0!important;cursor:pointer}
+.setup-back-arrow::before,.quran-back-arrow::before,.book-back:not(.note-edit-cancel)::before{content:"";grid-area:1/1;width:18px;height:3px;border-radius:2px;background:currentColor;transform:translateX(2px)}
+.setup-back-arrow::after,.quran-back-arrow::after,.book-back:not(.note-edit-cancel)::after{content:"";grid-area:1/1;width:10px;height:10px;border-left:3px solid currentColor;border-bottom:3px solid currentColor;transform:translateX(-2px) rotate(45deg);border-radius:1px}
+.theme-toggle{box-sizing:border-box}
+.setup-back-arrow:hover,.quran-back-arrow:hover,.book-back:not(.note-edit-cancel):hover,.setup-back-arrow:focus-visible,.quran-back-arrow:focus-visible,.book-back:not(.note-edit-cancel):focus-visible{background:#eaf5ee!important;outline:2px solid #89bda2;outline-offset:2px}
+:root[data-theme="dark"] .setup-back-arrow,:root[data-theme="dark"] .quran-back-arrow,:root[data-theme="dark"] .book-back:not(.note-edit-cancel){background:#101713!important;color:#75d5ad!important;border-color:#45604f!important}
+:root[data-theme="dark"] .setup-back-arrow:hover,:root[data-theme="dark"] .quran-back-arrow:hover,:root[data-theme="dark"] .book-back:not(.note-edit-cancel):hover{background:#1e382c!important;color:#e9f1eb!important}
+.book-back.note-edit-cancel{position:fixed;top:16px;left:72px;height:44px;box-sizing:border-box}
+@media(max-width:620px){.setup-back-arrow,.quran-back-arrow,.book-back:not(.note-edit-cancel){top:8px!important;left:62px!important}.book-back.note-edit-cancel{top:8px;left:62px}}
 </style>
 
 </body></html>
