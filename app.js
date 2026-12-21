@@ -1263,10 +1263,11 @@
       dictOff = () => {offs.forEach(f => f());t.removeEventListener('input',syncTypedText);};
       /* لو الميكروفون شغّال أصلًا (انتقلنا لآية أو صفحة أخرى) يظهر الزر «إيقاف التسجيل» لا «اتلُ بصوتك» */
       if (dict.active()) { const s0 = dictState !== 'idle' ? dictState : 'listening'; mic.textContent = micLabel(s0); say(s0 === 'starting' ? 'جارٍ فتح الميكروفون… لو ظهر سؤال إذن، وافق.' : 'جارٍ الاستماع، تابع التلاوة…'); }
-      mic.onclick = () => {
+      mic.onclick = async () => {
         if (dict.active()) { dict.stop().catch(() => {}); return; }
         /* بدء تلاوة جديدة: يختفي شريطا التلاوة القديمة والحصري ويرجع زر المقارنة لوضعه الأصلي */
         window.TasmeeRecorder?.stopPlayback(); window.HusaryPlayer?.stop();
+        if (window.TasmeeRecorder?.isManual()) await window.TasmeeRecorder.stopManual(); /* الميكروفون لواحد فقط: نوقف التسجيل المستقل قبل التفريغ */
         window.TasmeeRecorder?.prepare();
         const opts = noLang ? undefined : { language: 'ar' };
         dict.start(opts).catch(err => {
@@ -1283,7 +1284,7 @@
      فعند الضغط على «تشغيل» يبدأ الصوت من الآية (أو الصفحة) الواقفة عندها مهما كان قبلها من تلاوة. */
   const pageUnitOf = x => `p:${x.s}:${x.pages[x.pi]}`;
   function recBoxHtml(p) {
-    return `<div class="rec-box" id="${p}Box" hidden><div class="rec-actions"><button type="button" class="alt" id="${p}Play">تشغيل تسجيل تلاوتي</button><button type="button" class="alt" id="${p}Compare">قارن تلاوتي بالحصري</button></div><label class="rec-toggle"><input type="checkbox" id="${p}On"> سجّل صوتي أثناء التلاوة</label><p class="mute rec-note" id="${p}Note" role="status"></p></div>`;
+    return `<div class="rec-box" id="${p}Box" hidden><div class="rec-actions"><button type="button" class="alt" id="${p}Rec">سجّل تلاوتي</button><button type="button" class="alt" id="${p}Play">تشغيل تسجيل تلاوتي</button><button type="button" class="alt" id="${p}Compare">قارن تلاوتي بالحصري</button></div><label class="rec-toggle"><input type="checkbox" id="${p}On"> سجّل صوتي أثناء التلاوة</label><p class="mute rec-note" id="${p}Note" role="status"></p></div>`;
   }
   function mountRecorder(p, unit, ayat, what) {
     const R = window.TasmeeRecorder, box = $(p + 'Box');
@@ -1292,16 +1293,18 @@
     return dictReady.then(() => {
       if (!dict || !box.isConnected) return;
       box.hidden = false;
-      const play = $(p + 'Play'), cmp = $(p + 'Compare'), note = $(p + 'Note'), tog = $(p + 'On');
-      if (R.android && tog.parentElement?.lastChild?.nodeType === 3) tog.parentElement.lastChild.textContent = ' سجّل صوتي أثناء التلاوة (على أندرويد قد يوقف التفريغ الصوتي)';
+      const play = $(p + 'Play'), cmp = $(p + 'Compare'), note = $(p + 'Note'), tog = $(p + 'On'), rec = $(p + 'Rec');
+      if (R.android) tog.parentElement.hidden = true; /* على أندرويد التسجيل بزره المستقل فقط */
       let mode = '', msg = '';
       const husaryOn = () => !!window.HusaryPlayer?.isFrom(cmp);
       const hint = () => {
-        if (!R.enabled()) return R.android ? 'على أندرويد تسجيل صوتك متوقف افتراضيًا ليعمل التفريغ الصوتي. يمكنك تفعيل الخيار أعلاه لتسجيل صوتك، لكن قد لا يظهر التفريغ معه.' : 'تسجيل الصوت متوقف. فعّل الخيار أعلاه ليُسجَّل صوتك.';
+        if (R.isManual()) return 'جارٍ تسجيل صوتك… اضغط «إيقاف التسجيل» عند الانتهاء.';
         const i = R.info(unit);
-        return i ? `يوجد تسجيل ${what} (${ar(Math.max(1, Math.round(i.dur)))} ث).` : 'اتلُ بصوتك ليُسجَّل هنا، ثم استمع إليه وقارنه بالحصري.';
+        if (i) return `يوجد تسجيل ${what} (${ar(Math.max(1, Math.round(i.dur)))} ث).`;
+        return R.android ? 'اضغط «سجّل تلاوتي» لتسجّل صوتك ثم استمع إليه وقارنه بالحصري. التفريغ الصوتي في «اتلُ بصوتك» منفصل عن التسجيل.' : (R.enabled() ? 'اتلُ بصوتك ليُسجَّل هنا، أو اضغط «سجّل تلاوتي»، ثم استمع إليه وقارنه بالحصري.' : 'اضغط «سجّل تلاوتي» لتسجّل صوتك، ثم استمع إليه وقارنه بالحصري.');
       };
       const paint = () => {
+        rec.textContent = R.isManual() ? 'إيقاف التسجيل' : 'سجّل تلاوتي';
         play.textContent = mode === 'mine' ? 'إيقاف التشغيل' : 'تشغيل تسجيل تلاوتي';
         if (mode === 'compare') cmp.textContent = 'إيقاف المقارنة';
         else if (!husaryOn()) cmp.textContent = 'قارن تلاوتي بالحصري';
@@ -1312,11 +1315,11 @@
       const run = async kind => {
         if (mode || husaryOn()) { msg = ''; stopAll(); paint(); return; }
         msg = '';
-        if (!R.enabled()) { msg = 'تسجيل الصوت متوقف. فعّله أولًا ثم اتلُ بصوتك.'; paint(); return; }
+        if (R.isManual()) await R.stopManual();
         if (dict.active()) dict.stop().catch(() => {}); /* حتى لا يلتقط الميكروفون صوت التشغيل فيُفرَّغ في الخانة */
         await R.flush();
         if (!box.isConnected) return;
-        if (!R.has(unit)) { msg = `لا يوجد تسجيل ${what} بعد. اضغط «اتلُ بصوتك» وتلُ، ثم ارجع إلى هنا.`; paint(); return; }
+        if (!R.has(unit)) { msg = `لا يوجد تسجيل ${what} بعد. اضغط «سجّل تلاوتي» وتلُ، ثم ارجع إلى هنا.`; paint(); return; }
         mode = kind;
         const afterMine = () => {
           const was = mode; mode = '';
@@ -1324,6 +1327,15 @@
         };
         const failed = () => { mode = ''; msg = 'تعذّر تشغيل التسجيل.'; };
         R.play(unit, { onEnd: afterMine, onError: failed, onStop: () => { mode = ''; } });
+        paint();
+      };
+      rec.onclick = async () => {
+        if (R.isManual()) { await R.stopManual(); msg = ''; paint(); return; }
+        stopAll();
+        if (dict.active()) { await dict.stop().catch(() => {}); await new Promise(r => setTimeout(r, 400)); } /* ننتظر حتى يتحرر الميكروفون من التفريغ */
+        msg = 'جارٍ فتح الميكروفون… لو ظهر سؤال إذن، وافق.'; paint();
+        const ok = await R.startManual();
+        msg = ok ? '' : 'تعذّر فتح الميكروفون. تأكد من السماح للموقع باستخدامه.';
         paint();
       };
       play.onclick = () => run('mine');

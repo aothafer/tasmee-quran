@@ -16,10 +16,12 @@
   const listeners = new Set();
   let sid = null, unit = null;
   let stream = null, streamPromise = null, releaseTimer = 0;
-  let cur = null, wanted = false;
+  let cur = null, wanted = false, manual = false; /* manual: تسجيل بزر «سجّل تلاوتي» بلا تفريغ صوتي */
   let audioCtx = null, analyser = null, srcNode = null, vadTimer = 0;
 
-  const enabled = () => { try { const v = localStorage.getItem(PREF); return v === null ? !ANDROID : v !== '0'; } catch (_) { return !ANDROID; } };
+  /* التسجيل المصاحب للتفريغ: مقفول دائمًا على أندرويد (الميكروفون لا يُشارَك)، وعلى باقي الأجهزة حسب خيار المستخدم */
+  const enabled = () => { if (ANDROID) return false; try { return localStorage.getItem(PREF) !== '0'; } catch (_) { return true; } };
+  const active = () => enabled() || manual;
   const emit = () => listeners.forEach(f => { try { f(); } catch (_) {} });
 
   /* قياس الكلام: نعرف هل في المقطع تلاوة فعلًا أم صمت فقط */
@@ -57,7 +59,7 @@
 
   /* فتح الميكروفون للتسجيل (بإذن الصفحة نفسه المستخدم في التفريغ الصوتي) */
   function acquire() {
-    if (!SUPPORTED || !enabled()) return Promise.resolve(null);
+    if (!SUPPORTED || !active()) return Promise.resolve(null);
     clearTimeout(releaseTimer);
     if (stream && stream.active) return Promise.resolve(stream);
     if (!streamPromise) {
@@ -71,7 +73,7 @@
 
   /* نفتح الميكروفون مبكرًا عند الضغط على الزر حتى لا يضيع أول الكلام؛ ونتركه إن لم يبدأ التفريغ */
   function prepare() {
-    if (!SUPPORTED || !enabled()) return;
+    if (!SUPPORTED || !active()) return;
     acquire().then(() => { clearTimeout(releaseTimer); releaseTimer = setTimeout(() => { if (!cur && !wanted) release(); }, 15000); });
   }
 
@@ -87,7 +89,7 @@
   }
 
   function startClip() {
-    if (cur || !stream || !unit || !wanted || !enabled()) return;
+    if (cur || !stream || !unit || !wanted || !active()) return;
     let mr;
     try {
       const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
@@ -113,7 +115,7 @@
 
   async function begin() {
     wanted = true;
-    if (!SUPPORTED || !enabled() || cur) return;
+    if (!SUPPORTED || !active() || cur) return;
     await acquire();
     if (wanted) startClip();
   }
@@ -140,7 +142,7 @@
   function cut() { if (cur) { flush(); if (wanted && unit) startClip(); } }
 
   /* خرجنا من شاشات التلاوة: لا نسجّل شيئًا بعد الآن، وتبقى المقاطع المحفوظة كما هي */
-  function leave() { unit = null; if (cur) flush(); emit(); }
+  function leave() { unit = null; if (cur) flush(); if (manual) { manual = false; wanted = false; flush().then(() => { if (!wanted) release(); }); } emit(); }
 
   /* أحدث مقطع فيه كلام لهذه الوحدة */
   function best(key) {
@@ -292,14 +294,24 @@
 
   window.TasmeeRecorder = {
     supported: SUPPORTED,
-    enabled, android: ANDROID,
+    enabled, android: ANDROID, active,
     setEnabled(v) {
       try { localStorage.setItem(PREF, v ? '1' : '0'); } catch (_) {}
       if (!v) { flush().then(() => { if (!wanted) release(); }); } else if (wanted) begin();
       emit();
     },
     /* حالة التفريغ الصوتي: يبدأ التسجيل مع الاستماع ويتوقف معه */
-    dictState(state) { if (state === 'idle') end(); else if (state === 'starting') prepare(); else begin(); },
+    dictState(state) { if (manual) return; if (state === 'idle') end(); else if (state === 'starting') prepare(); else begin(); },
+    /* تسجيل بزر «سجّل تلاوتي»: الميكروفون للتسجيل وحده، فلا يتعارض مع التفريغ على أندرويد */
+    async startManual() {
+      if (!SUPPORTED) return false;
+      manual = true; wanted = true;
+      await begin();
+      if (!cur) { manual = false; wanted = false; release(); emit(); return false; }
+      emit(); return true;
+    },
+    async stopManual() { if (!manual) return; manual = false; await end(); emit(); },
+    isManual: () => manual,
     prepare, setContext, cut, leave, flush, play, stopPlayback, pausePlayback,
     has: key => !!best(key),
     info: key => { const c = best(key); return c ? { dur: c.dur } : null; },
