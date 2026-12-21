@@ -2,7 +2,10 @@
    الميكروفون يفضل شغّالًا بين الآيات والصفحات، لكن كل مقطع صوتي يُحفظ تحت وحدته،
    فيبدأ التشغيل من الآية أو الصفحة الواقفة عندها مهما كان قبلها من تلاوة. */
 (function () {
-  const SUPPORTED = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+  /* أندرويد يعطي الميكروفون لجهة واحدة فقط: لو فتحناه للتسجيل مع التفريغ الصوتي يبقى التفريغ «يسمع» بلا أي نص.
+     لذلك يُعطَّل تسجيل الصوت وإعادة سماعه على أندرويد ليعمل التفريغ، ويبقى كاملًا على الكمبيوتر والآيباد. */
+  const ANDROID = /Android/i.test(navigator.userAgent || '');
+  const SUPPORTED = !ANDROID && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
   const PREF = 'tasmee-record-voice';
   const MIN_LEN = 0.8;       /* أقصر مقطع يُحفظ (بالثواني) */
   const MIN_VOICED = 0.6;    /* أقل مقدار كلام داخل المقطع ليُعدّ تلاوة وليس صمتًا */
