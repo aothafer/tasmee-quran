@@ -1293,10 +1293,11 @@
       if (!dict || !box.isConnected) return;
       box.hidden = false;
       const play = $(p + 'Play'), cmp = $(p + 'Compare'), note = $(p + 'Note'), tog = $(p + 'On');
+      if (R.android && tog.parentElement?.lastChild?.nodeType === 3) tog.parentElement.lastChild.textContent = ' سجّل صوتي أثناء التلاوة (على أندرويد قد يوقف التفريغ الصوتي)';
       let mode = '', msg = '';
       const husaryOn = () => !!window.HusaryPlayer?.isFrom(cmp);
       const hint = () => {
-        if (!R.enabled()) return 'تسجيل الصوت متوقف. فعّل الخيار أعلاه ليُسجَّل صوتك.';
+        if (!R.enabled()) return R.android ? 'على أندرويد تسجيل صوتك متوقف افتراضيًا ليعمل التفريغ الصوتي. يمكنك تفعيل الخيار أعلاه لتسجيل صوتك، لكن قد لا يظهر التفريغ معه.' : 'تسجيل الصوت متوقف. فعّل الخيار أعلاه ليُسجَّل صوتك.';
         const i = R.info(unit);
         return i ? `يوجد تسجيل ${what} (${ar(Math.max(1, Math.round(i.dur)))} ث).` : 'اتلُ بصوتك ليُسجَّل هنا، ثم استمع إليه وقارنه بالحصري.';
       };

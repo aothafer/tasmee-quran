@@ -2,10 +2,10 @@
    الميكروفون يفضل شغّالًا بين الآيات والصفحات، لكن كل مقطع صوتي يُحفظ تحت وحدته،
    فيبدأ التشغيل من الآية أو الصفحة الواقفة عندها مهما كان قبلها من تلاوة. */
 (function () {
-  /* أندرويد يعطي الميكروفون لجهة واحدة فقط: لو فتحناه للتسجيل مع التفريغ الصوتي يبقى التفريغ «يسمع» بلا أي نص.
-     لذلك يُعطَّل تسجيل الصوت وإعادة سماعه على أندرويد ليعمل التفريغ، ويبقى كاملًا على الكمبيوتر والآيباد. */
+  /* أندرويد يعطي الميكروفون لجهة واحدة فقط: لو فتحناه للتسجيل مع التفريغ الصوتي قد يبقى التفريغ «يسمع» بلا أي نص.
+     لذلك يكون تسجيل الصوت مقفولًا افتراضيًا على أندرويد ليعمل التفريغ، ويستطيع المستخدم تفعيله من الخانة بنفسه. */
   const ANDROID = /Android/i.test(navigator.userAgent || '');
-  const SUPPORTED = !ANDROID && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+  const SUPPORTED = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
   const PREF = 'tasmee-record-voice';
   const MIN_LEN = 0.8;       /* أقصر مقطع يُحفظ (بالثواني) */
   const MIN_VOICED = 0.6;    /* أقل مقدار كلام داخل المقطع ليُعدّ تلاوة وليس صمتًا */
@@ -19,7 +19,7 @@
   let cur = null, wanted = false;
   let audioCtx = null, analyser = null, srcNode = null, vadTimer = 0;
 
-  const enabled = () => { try { return localStorage.getItem(PREF) !== '0'; } catch (_) { return true; } };
+  const enabled = () => { try { const v = localStorage.getItem(PREF); return v === null ? !ANDROID : v !== '0'; } catch (_) { return !ANDROID; } };
   const emit = () => listeners.forEach(f => { try { f(); } catch (_) {} });
 
   /* قياس الكلام: نعرف هل في المقطع تلاوة فعلًا أم صمت فقط */
@@ -292,7 +292,7 @@
 
   window.TasmeeRecorder = {
     supported: SUPPORTED,
-    enabled,
+    enabled, android: ANDROID,
     setEnabled(v) {
       try { localStorage.setItem(PREF, v ? '1' : '0'); } catch (_) {}
       if (!v) { flush().then(() => { if (!wanted) release(); }); } else if (wanted) begin();
