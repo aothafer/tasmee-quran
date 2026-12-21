@@ -753,6 +753,34 @@
   /* تبويب «ملاحظاتي والمتشابهات» */
   const ayahBy = ref => { const [a, b] = ref.split(':').map(Number); return Q.ayat.find(x => x[0] === a && x[1] === b); };
   const wordsOf = a => { let w = a[4].trim().split(/\s+/); if (a[1] === 1 && a[0] !== 1 && a[0] !== 9) w = w.slice(4); return w.filter(x => /[ء-يٱ]/.test(x)); };
+  /* تصحيح إملاء التفريغ الصوتي: متصفح Chrome يكتب الكلمة بلا همزة أو تاء مربوطة (مثل «الاخره»، «رحمه»).
+     إذا طابقت الكلمة المسموعة كلمةً من القرآن بعد توحيد الهمزات والتاء والياء (norm) كتبناها بإملاء القرآن العادي.
+     الكلمة المختلفة فعلًا تبقى كما سمعها المتصفح، فلا تُخفى الأخطاء الحقيقية. */
+  let vocab = null;
+  const letters = w => plain(w).replace(/[^ء-ي]/g, '');
+  const quranVocab = () => {
+    if (vocab) return vocab;
+    vocab = new Map();
+    for (const a of Q.ayat) for (const w of wordsOf(a)) {
+      const p = letters(w), k = norm(p); if (!k) continue;
+      let m = vocab.get(k); if (!m) vocab.set(k, m = new Map());
+      m.set(p, (m.get(p) || 0) + 1);
+    }
+    return vocab;
+  };
+  const snapSpelling = text => {
+    if (!text) return text;
+    let hint = null;
+    return text.split(/(\s+)/).map(w => {
+      if (!/[ء-ي]/.test(w)) return w;
+      const k = norm(w), m = quranVocab().get(k);
+      if (!m || m.has(w)) return w;
+      if (!hint) hint = new Set((session?.list || []).flatMap(a => wordsOf(a).map(letters)));
+      const inText = [...m.keys()].filter(c => hint.has(c));
+      if (inText.length) return inText[0];
+      return [...m.entries()].sort((x, y) => y[1] - x[1])[0][0];
+    }).join('');
+  };
   function noteMarkedText(a, marks=[], ref='', mode='') {
     let i=0; return String(a[3]||'').split(/(\s+)/).map(part=>{
       if(!/[ء-يٱ]/.test(part)) return esc(part);
@@ -1217,8 +1245,8 @@
       };
       const WHY = { not_granted: ['لم يُسمح للصفحة باستخدام الميكروفون.', true], dismissed: ['أُغلق طلب الإذن. اضغط مرة أخرى واسمح باستخدام الميكروفون.', false], rate_limited: ['الخدمة مشغولة الآن. حاول بعد قليل.', false], upstream_error: ['حدثت مشكلة في الميكروفون أو في تحويل الصوت إلى نص. حاول مرة أخرى.', false], unavailable: ['التعرّف الصوتي غير متاح الآن. اكتب الآية يدويًا.', false], no_speech: ['لم يلتقط المتصفح كلامًا. تحقّق من الميكروفون ثم حاول مرة أخرى.', false], hidden: ['توقف التسجيل لأن الصفحة لم تعد ظاهرة.', false] };
       const offs = [
-        dict.onPartial(e => { if (e.text) { interimText=e.text.trim();t.value=[baseText,finalText,interimText].filter(Boolean).join(' ');saveAppState();say('جارٍ تفريغ التلاوة في خانة الكتابة…'); } }),
-        dict.onFinal(e => { heard = true;interimText='';finalText=[finalText,e.text.trim()].filter(Boolean).join(' ');t.value=[baseText,finalText].filter(Boolean).join(' ');saveAppState();say('ظهر النص المفرّغ في الخانة. راجعه قبل تصحيح الصفحة؛ فقد يخطئ التعرّف الصوتي.'); }),
+        dict.onPartial(e => { if (e.text) { interimText=snapSpelling(e.text.trim());t.value=[baseText,finalText,interimText].filter(Boolean).join(' ');saveAppState();say('جارٍ تفريغ التلاوة في خانة الكتابة…'); } }),
+        dict.onFinal(e => { heard = true;interimText='';finalText=[finalText,snapSpelling(e.text.trim())].filter(Boolean).join(' ');t.value=[baseText,finalText].filter(Boolean).join(' ');saveAppState();say('ظهر النص المفرّغ في الخانة. راجعه قبل تصحيح الصفحة؛ فقد يخطئ التعرّف الصوتي.'); }),
         dict.onState(e => {
           mic.textContent = micLabel(e.state);
           if (e.state === 'starting') { heard = false;baseText=t.value.trimEnd();finalText='';interimText='';say('جارٍ فتح الميكروفون… لو ظهر سؤال إذن، وافق.'); }
@@ -1237,6 +1265,8 @@
       if (dict.active()) { const s0 = dictState !== 'idle' ? dictState : 'listening'; mic.textContent = micLabel(s0); say(s0 === 'starting' ? 'جارٍ فتح الميكروفون… لو ظهر سؤال إذن، وافق.' : 'جارٍ الاستماع، تابع التلاوة…'); }
       mic.onclick = () => {
         if (dict.active()) { dict.stop().catch(() => {}); return; }
+        /* بدء تلاوة جديدة: يختفي شريطا التلاوة القديمة والحصري ويرجع زر المقارنة لوضعه الأصلي */
+        window.TasmeeRecorder?.stopPlayback(); window.HusaryPlayer?.stop();
         window.TasmeeRecorder?.prepare();
         const opts = noLang ? undefined : { language: 'ar' };
         dict.start(opts).catch(err => {
