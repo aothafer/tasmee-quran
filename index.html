@@ -635,12 +635,12 @@ body.quran-screen main,body.notebook-screen main,body.setup-screen main{padding-
 body.mine-open{padding-bottom:190px}
 body.mine-open.husary-open{padding-bottom:390px}
 body.husary-open #mineBar{bottom:calc(20px + var(--hz-bar-h,0px) + env(safe-area-inset-bottom,0px))}
-/* شريط التواصل أسفل الصفحات */
-.site-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 14px;margin:0 auto;padding:6px 16px calc(28px + env(safe-area-inset-bottom,0px));font:600 14px/1.6 var(--ui,sans-serif);color:var(--mute,#5d6b64)}
-.site-footer a{display:inline-flex;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;color:inherit;text-decoration:none}
+/* شريط التواصل: ملصوق في أسفل الشاشة دائمًا فيظهر دون تمرير، ويختفي حين يظهر شريط الصوت */
+.site-footer{position:sticky;bottom:0;z-index:900;display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:4px 12px;margin:0;padding:2px 12px calc(2px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line);font:600 13px/1.4 var(--ui,sans-serif);color:var(--mute,#5d6b64)}
+.site-footer a{display:inline-flex;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;color:inherit;text-decoration:none;white-space:nowrap}
 .site-footer a:hover,.site-footer a:focus-visible{color:var(--accent,#176b4d);text-decoration:underline;outline:none}
 .site-footer svg{flex:none}
-body.husary-open .site-footer,body.mine-open .site-footer{padding-bottom:0}
+body.husary-open .site-footer,body.mine-open .site-footer{display:none}
 </style>
 
 </body></html>
