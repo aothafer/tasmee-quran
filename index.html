@@ -162,6 +162,11 @@ body.setup-screen .setup-panel button#go{width:max-content;min-width:0;padding:9
   <h1>القرآن الكريم</h1>
   <div id="app" aria-live="polite"><section>بنحمّل المصحف…</section></div>
 </main>
+<footer class="site-footer" dir="ltr" aria-label="تواصل">
+  <a href="https://www.linkedin.com/in/rawan-khaled-1b0433321/" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0z"/></svg><span>Rawan Khaled</span></a>
+  <span class="site-footer-sep" aria-hidden="true">·</span>
+  <a href="mailto:Rawanstudyfcds@gmail.com?subject=%D9%85%D9%84%D8%A7%D8%AD%D8%B8%D8%A9%20%D8%B9%D9%84%D9%89%20%D9%85%D9%88%D9%82%D8%B9%20%D8%A7%D9%84%D9%82%D8%B1%D8%A2%D9%86%20%D8%A7%D9%84%D9%83%D8%B1%D9%8A%D9%85"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 6h18v12H3zM3 7l9 7 9-7"/></svg><span>Email</span></a>
+</footer>
 <script charset="utf-8" src="claude-shim.js"></script>
 <script charset="utf-8" src="quran-data.js"></script>
 <script charset="utf-8" src="check.js"></script>
@@ -630,6 +635,12 @@ body.quran-screen main,body.notebook-screen main,body.setup-screen main{padding-
 body.mine-open{padding-bottom:190px}
 body.mine-open.husary-open{padding-bottom:390px}
 body.husary-open #mineBar{bottom:calc(20px + var(--hz-bar-h,0px) + env(safe-area-inset-bottom,0px))}
+/* شريط التواصل أسفل الصفحات */
+.site-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 14px;margin:0 auto;padding:6px 16px calc(28px + env(safe-area-inset-bottom,0px));font:600 14px/1.6 var(--ui,sans-serif);color:var(--mute,#5d6b64)}
+.site-footer a{display:inline-flex;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;color:inherit;text-decoration:none}
+.site-footer a:hover,.site-footer a:focus-visible{color:var(--accent,#176b4d);text-decoration:underline;outline:none}
+.site-footer svg{flex:none}
+body.husary-open .site-footer,body.mine-open .site-footer{padding-bottom:0}
 </style>
 
 </body></html>
