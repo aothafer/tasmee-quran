@@ -1237,6 +1237,8 @@
       if (mic.dataset.on) return;
       mic.dataset.on = '1';
       let baseText=t.value.trimEnd(),finalText='',interimText='';
+      /* كتابة التفريغ في الخانة مع متابعة آخر الكلام: إن كانت الخانة عند آخرها ننزل معها، وإن كانت المستخدمة صاعدة تقرأ ما قبله نبقيها في مكانها (المتصفح يرجعها لأعلى عند كل تغيير للنص) */
+      const put=v=>{const atEnd=t.scrollHeight-t.scrollTop-t.clientHeight<60,prev=t.scrollTop;t.value=v;t.scrollTop=atEnd?t.scrollHeight:prev;};
       const syncTypedText=()=>{baseText=t.value.trimEnd();finalText='';interimText='';};
       t.addEventListener('input',syncTypedText);
       const say = (txt, perm) => {
@@ -1245,14 +1247,14 @@
       };
       const WHY = { not_granted: ['لم يُسمح للصفحة باستخدام الميكروفون.', true], dismissed: ['أُغلق طلب الإذن. اضغط مرة أخرى واسمح باستخدام الميكروفون.', false], rate_limited: ['الخدمة مشغولة الآن. حاول بعد قليل.', false], upstream_error: ['حدثت مشكلة في الميكروفون أو في تحويل الصوت إلى نص. حاول مرة أخرى.', false], unavailable: ['التعرّف الصوتي غير متاح الآن. اكتب الآية يدويًا.', false], no_speech: ['لم يلتقط المتصفح كلامًا. تحقّق من الميكروفون ثم حاول مرة أخرى.', false], hidden: ['توقف التسجيل لأن الصفحة لم تعد ظاهرة.', false] };
       const offs = [
-        dict.onPartial(e => { if (e.text) { interimText=snapSpelling(e.text.trim());t.value=[baseText,finalText,interimText].filter(Boolean).join(' ');saveAppState();say('جارٍ تفريغ التلاوة في خانة الكتابة…'); } }),
-        dict.onFinal(e => { heard = true;interimText='';finalText=[finalText,snapSpelling(e.text.trim())].filter(Boolean).join(' ');t.value=[baseText,finalText].filter(Boolean).join(' ');saveAppState();say('ظهر النص المفرّغ في الخانة. راجعه قبل تصحيح الصفحة؛ فقد يخطئ التعرّف الصوتي.'); }),
+        dict.onPartial(e => { if (e.text) { interimText=snapSpelling(e.text.trim());put([baseText,finalText,interimText].filter(Boolean).join(' '));saveAppState();say('جارٍ تفريغ التلاوة في خانة الكتابة…'); } }),
+        dict.onFinal(e => { heard = true;interimText='';finalText=[finalText,snapSpelling(e.text.trim())].filter(Boolean).join(' ');put([baseText,finalText].filter(Boolean).join(' '));saveAppState();say('ظهر النص المفرّغ في الخانة. راجعه قبل تصحيح الصفحة؛ فقد يخطئ التعرّف الصوتي.'); }),
         dict.onState(e => {
           mic.textContent = micLabel(e.state);
           if (e.state === 'starting') { heard = false;baseText=t.value.trimEnd();finalText='';interimText='';say('جارٍ فتح الميكروفون… لو ظهر سؤال إذن، وافق.'); }
           else if (e.state === 'listening') say('جارٍ الاستماع، ابدأ التلاوة الآن…');
           else if (e.state === 'idle') {
-            if(interimText){heard=true;finalText=[finalText,interimText].filter(Boolean).join(' ');interimText='';t.value=[baseText,finalText].filter(Boolean).join(' ');}
+            if(interimText){heard=true;finalText=[finalText,interimText].filter(Boolean).join(' ');interimText='';put([baseText,finalText].filter(Boolean).join(' '));}
             const w = WHY[e.reason];
             if (w) say(w[0], w[1]);
             else say(heard ? 'النص المفرّغ ظاهر في الخانة. راجعه وصحّحه قبل مراجعة الورد؛ فقد يخطئ المتصفح في التعرّف على الكلام.' : 'لم يُلتقط صوت. حاول مرة أخرى واقترب من الميكروفون.');
